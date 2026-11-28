@@ -1,4 +1,4 @@
-# penczREQ 0.5.2 — user and administrator guide
+# penczREQ 0.6.0 — user and administrator guide
 
 [Polski](INSTRUKCJA-PL.md) | [English](INSTRUKCJA-EN.md)
 
@@ -162,14 +162,14 @@ keys are redacted in the audit trail.
 
 ## TrueNAS, update and rollback
 
-Fresh install is the primary route for new 0.5.2 users. The TrueNAS configurator
+Fresh install is the primary route for new 0.6.0 users. The TrueNAS configurator
 is dry-run by default; mutations require explicit `--execute` on the NAS and
 operator approval for that concrete change. The validator technically accepts
 the TrueNAS SCALE 25.10.x branch, while TrueNAS SCALE 25.10.6 is the empirically
 validated target.
 
 Upgrade `0.4.3 -> 0.5.2` remains the migration path for an existing legacy
-installation. It is not required for a new user starting with 0.5.2. The
+installation. It is not required for a new user starting with 0.6.0. The
 detailed guide is in
 [`../deploy/truenas/INSTALL.md`](../deploy/truenas/INSTALL.md).
 

@@ -1,6 +1,6 @@
 # Update, migration and rollback model
 
-This document defines the release-to-update contract for penczREQ 0.5.2.
+This document defines the release-to-update contract for penczREQ 0.6.0.
 Production deployment is never automatic and requires explicit operator
 approval for the concrete operation.
 
@@ -22,7 +22,7 @@ The Custom App image-update and data-recovery tests also passed on **25.10.7**.
 Every approved release produces an immutable version tag:
 
 ```text
-ghcr.io/<owner>/penczreq:0.5.2
+ghcr.io/<owner>/penczreq:0.6.0
 ```
 
 After that exact image passes tests, hardened-image inspection, SBOM generation

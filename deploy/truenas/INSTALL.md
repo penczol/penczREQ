@@ -1,6 +1,6 @@
-# Instalacja penczREQ 0.5.2 na TrueNAS SCALE
+# Instalacja penczREQ 0.6.0 na TrueNAS SCALE
 
-Ten dokument opisuje przygotowany instalator wydania `0.5.2`. Przykładowy
+Ten dokument opisuje przygotowany instalator wydania `0.6.0`. Przykładowy
 właściciel obrazu `<owner>` pozostaje placeholderem do czasu skonfigurowania
 zatwierdzonego repozytorium obrazu. Produkcyjne wykonanie wymaga jawnej zgody
 operatora na konkretną operację, świeżych kopii, snapshotu i zaakceptowanego
@@ -55,7 +55,7 @@ Po publikacji release jedna udokumentowana komenda pobierze paczkę i jej sumę,
 zweryfikuje SHA-256 przed rozpakowaniem, a następnie uruchomi domyślny dry-run:
 
 ```sh
-version=0.5.2; base="https://github.com/<owner>/penczREQ/releases/download/v${version}"; curl --fail --location --remote-name "${base}/penczreq-installer-${version}.tar.gz" --remote-name "${base}/penczreq-installer-${version}.tar.gz.sha256" && sha256sum --check "penczreq-installer-${version}.tar.gz.sha256" && tar --extract --gzip --file "penczreq-installer-${version}.tar.gz" && sudo "penczreq-installer-${version}/install.sh" --dry-run
+version=0.6.0; base="https://github.com/<owner>/penczREQ/releases/download/v${version}"; curl --fail --location --remote-name "${base}/penczreq-installer-${version}.tar.gz" --remote-name "${base}/penczreq-installer-${version}.tar.gz.sha256" && sha256sum --check "penczreq-installer-${version}.tar.gz.sha256" && tar --extract --gzip --file "penczreq-installer-${version}.tar.gz" && sudo "penczreq-installer-${version}/install.sh" --dry-run
 ```
 
 Nie uruchamiaj skryptu pobranego z sieci, jeśli `sha256sum --check` nie zwróci
@@ -69,7 +69,7 @@ ale nie generuje prawdziwych sekretów, nie wywołuje `midclt`, nie tworzy
 datasetów i nie zmienia aplikacji:
 
 ```sh
-./install.sh --dry-run --output-dir /tmp/penczreq-0.5.2-preview
+./install.sh --dry-run --output-dir /tmp/penczreq-0.6.0-preview
 ```
 
 Można też skopiować `answers.example.json`, wypełnić wyłącznie niesekretne
@@ -79,7 +79,7 @@ wartości i uruchomić:
 ./install.sh \
   --dry-run \
   --answers ./answers.local.json \
-  --output-dir /tmp/penczreq-0.5.2-preview
+  --output-dir /tmp/penczreq-0.6.0-preview
 ```
 
 Wynikiem są `compose.yaml`, dwa zredagowane przykłady env oraz `summary.json`.
@@ -104,9 +104,9 @@ inspekcji/provenance i nie jest wejściem dla tego workflow. Po zweryfikowaniu
 opublikowanej sumy SHA-256 operator importuje Docker archive i potwierdza tag:
 
 ```sh
-sha256sum -c penczreq-0.5.2-docker-amd64.tar.sha256
-sudo docker load -i penczreq-0.5.2-docker-amd64.tar
-sudo docker image inspect ghcr.io/<owner>/penczreq:0.5.2
+sha256sum -c penczreq-0.6.0-docker-amd64.tar.sha256
+sudo docker load -i penczreq-0.6.0-docker-amd64.tar
+sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.0
 ```
 
 W `answers.local.json` ustaw pole `image` na dokładny tag odczytany po imporcie.
@@ -218,7 +218,7 @@ odpowiedzi.
 ## Upgrade istniejącej instalacji legacy 0.4.3 → 0.5.2
 
 W `answers.local.json` ustaw `"mode": "upgrade"` i przypnij `image` do
-docelowego wydania, np. `ghcr.io/<owner>/penczreq:0.5.2`, lub do jego
+docelowego wydania (w tej historycznej procedurze tag `0.5.2`) lub do jego
 zweryfikowanego digestu. Po zatwierdzeniu okna serwisowego zatrzymaj obie
 usługi przed wykonaniem kopii i snapshotu. Instalator wymaga istniejącej
 aplikacji, obu env i obu baz. Nie regeneruje `SESSION_SECRET`,

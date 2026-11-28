@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-image="${1:-penczreq:0.5.2}"
+image="${1:-penczreq:0.6.0}"
 prefix="penczreq-v050-smoke"
 network="${prefix}-net"
 public_name="${prefix}-public"

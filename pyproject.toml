@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "penczreq"
-version = "0.5.2"
+version = "0.6.0"
 description = "Private, manually operated media request management"
 requires-python = ">=3.12"
 dependencies = [

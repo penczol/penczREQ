@@ -1,11 +1,11 @@
 name: penczreq
 
 x-runtime: &runtime
-  image: ${PENCZREQ_IMAGE:-penczreq:0.5.2}
+  image: ${PENCZREQ_IMAGE:-penczreq:0.6.0}
   build:
     context: .
     args:
-      APP_VERSION: "0.5.2"
+      APP_VERSION: "0.6.0"
       VCS_URL: ${VCS_URL:-local://penczreq}
       VCS_REF: ${VCS_REF:-local}
       BUILD_DATE: ${BUILD_DATE:-local}

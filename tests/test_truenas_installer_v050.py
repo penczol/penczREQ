@@ -32,7 +32,7 @@ def answers(**overrides):
     result = {
         "mode": "fresh",
         "app_name": "penczreq",
-        "image": "ghcr.io/example/penczreq:0.5.2",
+        "image": "ghcr.io/example/penczreq:0.6.0",
         "root_dataset": "tank/apps/penczreq",
         "nas_ip": "192.168.50.10",
         "public_port": 18000,
@@ -799,7 +799,7 @@ def test_upgrade_stopped_reverse_proxy_starts_before_database_gate(
         "state:RUNNING",
         "databases",
     ]
-    assert (tmp_path / "install-result-0.5.2.json").is_file()
+    assert (tmp_path / "install-result-0.6.0.json").is_file()
 
 
 @pytest.mark.parametrize(
@@ -863,7 +863,7 @@ def test_app_start_failure_stops_before_database_and_success_result(
 
     assert events == ["app.update", "state:STOPPED", "app.start"]
     assert "databases" not in events
-    assert not (tmp_path / "install-result-0.5.2.json").exists()
+    assert not (tmp_path / "install-result-0.6.0.json").exists()
 
 
 def test_post_start_database_gate_requires_title_en_and_checks_both_databases(
@@ -922,7 +922,7 @@ def test_missing_local_image_fails_before_every_execute_mutation(monkeypatch):
     config = installer.InstallConfig.from_mapping(
         answers(
             mode="upgrade",
-            image="penczreq:0.5.2-rc-local-test",
+            image="penczreq:0.6.0-rc-local-test",
         )
     )
     commands = []
@@ -969,7 +969,7 @@ def test_missing_local_image_fails_before_every_execute_mutation(monkeypatch):
 
 def test_existing_local_image_allows_execute_flow(monkeypatch, tmp_path):
     config = installer.InstallConfig.from_mapping(
-        answers(image="penczreq:0.5.2-rc-local-test")
+        answers(image="penczreq:0.6.0-rc-local-test")
     )
     events = stub_execute_lifecycle(
         monkeypatch, tmp_path, config, initial_state="STOPPED"
@@ -993,7 +993,7 @@ def test_existing_local_image_allows_execute_flow(monkeypatch, tmp_path):
         "docker",
         "compose",
         "-f",
-        str(tmp_path / "compose-0.5.2.yaml"),
+        str(tmp_path / "compose-0.6.0.yaml"),
         "config",
         "-q",
     ] in commands
@@ -1038,7 +1038,7 @@ def test_installer_archive_is_versioned_complete_and_reproducible(tmp_path):
     first_archive, first_checksum = builder.build(tmp_path / "first")
     second_archive, _ = builder.build(tmp_path / "second")
 
-    assert first_archive.name == "penczreq-installer-0.5.2.tar.gz"
+    assert first_archive.name == "penczreq-installer-0.6.0.tar.gz"
     assert first_archive.read_bytes() == second_archive.read_bytes()
     expected_digest = hashlib.sha256(first_archive.read_bytes()).hexdigest()
     assert first_checksum.read_text(encoding="ascii") == (
@@ -1047,11 +1047,11 @@ def test_installer_archive_is_versioned_complete_and_reproducible(tmp_path):
     with tarfile.open(first_archive, "r:gz") as package:
         members = {member.name: member for member in package.getmembers()}
         compose_template = package.extractfile(
-            "penczreq-installer-0.5.2/compose.yaml.example"
+            "penczreq-installer-0.6.0/compose.yaml.example"
         )
         assert compose_template is not None
         packaged_compose = compose_template.read().decode("utf-8")
-    prefix = "penczreq-installer-0.5.2/"
+    prefix = "penczreq-installer-0.6.0/"
     assert set(members) == {prefix + name for name in builder.FILES}
     assert members[prefix + "install.sh"].mode == 0o755
     assert members[prefix + "installer.py"].mode == 0o755

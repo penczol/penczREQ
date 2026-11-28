@@ -522,6 +522,12 @@ EN_BY_PL: dict[str, str] = {
 
     # Complete historical changelog.
     "Zaktualizowano aplikację do wersji 0.5.1 bez zmian schematu bazy danych.": "Updated the application to version 0.5.1 without database schema changes.",
+    "Aplikacja powiadamia raz o nowym buildzie. Odświeżenie jednej karty kończy komunikat dla tego wydania również w pozostałych kartach.": "The app announces each new build once. Refreshing one tab dismisses the prompt for that release across tabs.",
+    "Wyszukiwarka TMDB obsługuje kolejne strony wyników w kolejności trafności serwisu.": "TMDB search supports additional result pages in the service’s relevance order.",
+    "Zmiany statusu i realizacja zgłoszeń przekazują Web Push także do sparowanego urządzenia testowego.": "Request status changes and completions also deliver Web Push to the paired test device.",
+    "TrueNAS Apps obsługuje osobne kanały stable i uat. Control koordynuje migracje, kopie obu baz i odzyskiwanie po przerwaniu.": "TrueNAS Apps supports separate stable and uat channels. Control coordinates migrations, paired backups and interrupted recovery.",
+    "Instalator sprawdza kopie z migawek SQLite. Testowa PWA ma własną tożsamość, sesje i klucze Web Push.": "The installer checks SQLite copies from snapshots. The test PWA has its own identity, sessions and Web Push keys.",
+    "Zaktualizowano zależności i akcje CI. Publikacja UAT obejmuje weryfikację dokładnie tego obrazu, który trafia do rejestru.": "Updated dependencies and CI actions. UAT publishing verifies the exact image sent to the registry.",
     "Zaktualizowano aplikację do wersji 0.5.2 bez zmian schematu bazy danych.": "Updated the application to version 0.5.2 without database schema changes.",
     "Reverse proxy automatycznie rozpoznaje przy każdym starcie bieżący prywatny gateway kontenera i ufa wyłącznie jego adresowi /32.": "At every start, reverse proxy mode automatically resolves the container's current private gateway and trusts only its /32 address.",
     "Ręczne wpisy trusted proxy pozostają oddzielne, a zmiany zaczynają obowiązywać po restarcie właściwej usługi.": "Manual trusted-proxy entries remain separate, and changes take effect after the affected service restarts.",

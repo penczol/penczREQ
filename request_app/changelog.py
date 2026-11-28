@@ -7,6 +7,20 @@ from .i18n import normalize_language, translate
 
 CHANGELOG: tuple[dict[str, Any], ...] = (
     {
+        "version": "0.6.0",
+        "date": "28.11.2026",
+        "public": (
+            "Aplikacja powiadamia raz o nowym buildzie. Odświeżenie jednej karty kończy komunikat dla tego wydania również w pozostałych kartach.",
+            "Wyszukiwarka TMDB obsługuje kolejne strony wyników w kolejności trafności serwisu.",
+            "Zmiany statusu i realizacja zgłoszeń przekazują Web Push także do sparowanego urządzenia testowego.",
+        ),
+        "admin": (
+            "TrueNAS Apps obsługuje osobne kanały stable i uat. Control koordynuje migracje, kopie obu baz i odzyskiwanie po przerwaniu.",
+            "Instalator sprawdza kopie z migawek SQLite. Testowa PWA ma własną tożsamość, sesje i klucze Web Push.",
+            "Zaktualizowano zależności i akcje CI. Publikacja UAT obejmuje weryfikację dokładnie tego obrazu, który trafia do rejestru.",
+        ),
+    },
+    {
         "version": "0.5.2",
         "date": "02.09.2026",
         "public": (
