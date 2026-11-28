@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""penczREQ 0.5.2 TrueNAS configurator and guarded installer.
+"""penczREQ 0.6.0 TrueNAS configurator and guarded installer.
 
 The default mode is a non-mutating dry run. TrueNAS changes require the explicit
 ``--execute`` switch and root privileges on the NAS. Secrets are never accepted
@@ -20,6 +20,7 @@ import string
 import subprocess
 import sys
 import time
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,7 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 APP_NAME_PATTERN = re.compile(r"^[a-z]([-a-z0-9]*[a-z0-9])?$")
 DATASET_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9][A-Za-z0-9_.:-]*)+$")
 ACCESS_MODES = {"lan", "reverse-proxy"}
@@ -135,6 +136,9 @@ class InstallConfig:
             raise InstallerError("Podaj pełną nazwę wersjonowanego obrazu OCI.")
         if image.endswith(":latest") or ":" not in image.rsplit("/", 1)[-1]:
             raise InstallerError("Obraz musi używać jawnego taga wersji albo stable, nie latest.")
+        image_tag = image.rsplit(":", 1)[-1]
+        if mode == "upgrade" and (image_tag == "stable" or image_tag.startswith("stable-")):
+            raise InstallerError("Migrator wymaga obrazu docelowego wydania przypiętego wersją lub digestem.")
 
         root_dataset = str(data.get("root_dataset", "")).strip().strip("/")
         if not DATASET_PATTERN.fullmatch(root_dataset) or ".." in root_dataset.split("/"):
@@ -474,7 +478,7 @@ def _ensure_truenas_runtime() -> None:
         encoding="utf-8", errors="replace"
     ):
         raise InstallerError("Ten instalator jest przeznaczony dla TrueNAS SCALE 25.10.x.")
-    for command in ("midclt", "docker", "zfs", "runuser"):
+    for command in ("midclt", "docker", "zfs", "runuser", "findmnt"):
         if not shutil.which(command):
             raise InstallerError(f"Brak wymaganej komendy TrueNAS: {command}")
 
@@ -531,95 +535,88 @@ def _ensure_datasets(config: InstallConfig) -> None:
             raise InstallerError(f"Pozostał plik testu zapisu: {probe}")
 
 
-def _database_report(path: Path) -> dict[str, Any]:
-    if not path.is_file():
-        raise InstallerError(f"Brak wymaganej bazy: {path}")
-    uri = f"file:{path.as_posix()}?mode=ro"
-    with sqlite3.connect(uri, uri=True) as connection:
-        quick = str(connection.execute("PRAGMA quick_check").fetchone()[0])
-        foreign = connection.execute("PRAGMA foreign_key_check").fetchall()
-    if quick != "ok" or foreign:
+@contextmanager
+def _frozen_databases(config: InstallConfig):
+    if __package__:
+        from . import sqlite_snapshot
+    else:  # Executing the extracted installer archive on TrueNAS.
+        import sqlite_snapshot
+
+    name = "penczreq-check-" + secrets.token_hex(12)
+    snapshot = f"{config.root_dataset}@{name}"
+    _run(["zfs", "snapshot", "-r", snapshot])
+    try:
+        with sqlite_snapshot.private_scratch() as scratch:
+            paths = {}
+            for component in ("app", "control"):
+                root = config.root_path / component / ".zfs" / "snapshot" / name
+                paths[component] = sqlite_snapshot.copy_database(
+                    root, component + ".db", scratch, config.root_dataset + "/" + component
+                )
+            yield paths
+    finally:
+        _run(["zfs", "destroy", "-r", snapshot])
+
+
+def _database_report(connection, path, *, require_schema=False):
+    if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
         raise InstallerError(f"Baza {path} nie przeszła kontroli integralności.")
-    return {"path": str(path), "quick_check": quick, "foreign_key_violations": 0}
-
-
-def _application_schema_report(path: Path) -> dict[str, Any]:
-    report = _database_report(path)
-    uri = f"file:{path.as_posix()}?mode=ro"
-    missing: dict[str, list[str]] = {}
-    with sqlite3.connect(uri, uri=True) as connection:
+    if connection.execute("PRAGMA foreign_key_check").fetchone():
+        raise InstallerError(f"Baza {path} zawiera niespójne klucze obce.")
+    report = {"path": str(path), "quick_check": "ok", "foreign_key_violations": 0}
+    if require_schema:
         for table, required in REQUIRED_APP_SCHEMA_COLUMNS.items():
-            existing = {
-                str(row[1]) for row in connection.execute(f"PRAGMA table_info({table})")
-            }
-            absent = sorted(required - existing)
-            if absent:
-                missing[table] = absent
-    if missing:
-        rendered = ", ".join(
-            f"{table}.{column}"
-            for table, columns in sorted(missing.items())
-            for column in columns
-        )
-        raise InstallerError(
-            f"Baza aplikacji nie osiągnęła schematu {VERSION}; brak: {rendered}."
-        )
-    return {
-        **report,
-        "required_columns": {
-            table: sorted(columns)
-            for table, columns in sorted(REQUIRED_APP_SCHEMA_COLUMNS.items())
-        },
-    }
+            existing = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+            if missing := sorted(required - existing):
+                raise InstallerError("Brak kolumn: " + ", ".join(f"{table}.{col}" for col in missing))
+        report["required_columns"] = {k: sorted(v) for k, v in REQUIRED_APP_SCHEMA_COLUMNS.items()}
+    return report
+
+
+def _inspect_pair(config, *, backup_root=None):
+    reports = {}
+    with _frozen_databases(config) as paths:
+        for name, local in paths.items():
+            # Only the disposable copy can be opened by SQLite as the host operator.
+            with closing(sqlite3.connect(local.as_uri() + "?mode=rw", uri=True)) as db:
+                label = config.root_path / name / local.name
+                reports[name] = _database_report(db, label, require_schema=backup_root is None and name == "app")
+                if backup_root is not None:
+                    export = local.with_suffix(".export")
+                    with closing(sqlite3.connect(export)) as output:
+                        db.backup(output)
+                        output.execute("PRAGMA journal_mode=DELETE")
+                        _database_report(output, export)
+                    destination = backup_root / local.name
+                    with export.open("rb") as src, destination.open("xb") as dst:
+                        os.chmod(destination, 0o600)
+                        shutil.copyfileobj(src, dst)
+                        dst.flush()
+                        os.fsync(dst.fileno())
+    return reports
 
 
 def _wait_for_post_start_databases(
     config: InstallConfig, *, timeout_seconds: float = 60.0, poll_seconds: float = 1.0
 ) -> dict[str, dict[str, Any]]:
     deadline = time.monotonic() + max(0.0, timeout_seconds)
-    last_error: Exception | None = None
     while True:
         try:
-            return {
-                "app": _application_schema_report(
-                    config.root_path / "app" / "app.db"
-                ),
-                "control": _database_report(
-                    config.root_path / "control" / "control.db"
-                ),
-            }
-        except (InstallerError, sqlite3.Error) as exc:
-            last_error = exc
-        if time.monotonic() >= deadline:
-            raise InstallerError(
-                f"Bazy po uruchomieniu {VERSION} nie osiągnęły oczekiwanego stanu: "
-                f"{last_error}"
-            ) from last_error
+            return _inspect_pair(config)
+        except (InstallerError, sqlite3.Error, FileNotFoundError) as exc:
+            if time.monotonic() >= deadline:
+                raise InstallerError(
+                    f"Bazy po uruchomieniu {VERSION} nie osiągnęły oczekiwanego stanu: {exc}"
+                ) from exc
         time.sleep(max(0.01, poll_seconds))
-
-
-def _backup_database(source: Path, destination: Path) -> None:
-    source_uri = f"file:{source.as_posix()}?mode=ro"
-    with sqlite3.connect(source_uri, uri=True) as input_db, sqlite3.connect(destination) as output_db:
-        input_db.backup(output_db)
-    os.chmod(destination, 0o600)
-    _database_report(destination)
 
 
 def _prepare_upgrade_rollback(config: InstallConfig) -> dict[str, Any]:
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     backup_root = config.root_path / "backups" / f"pre-{VERSION}-{timestamp}"
     backup_root.mkdir(mode=0o700)
-    sources = {
-        "app": config.root_path / "app" / "app.db",
-        "control": config.root_path / "control" / "control.db",
-    }
-    reports = {name: _database_report(path) for name, path in sources.items()}
-    backups: dict[str, str] = {}
-    for name, source in sources.items():
-        destination = backup_root / f"{name}.db"
-        _backup_database(source, destination)
-        backups[name] = str(destination)
+    reports = _inspect_pair(config, backup_root=backup_root)
+    backups = {name: str(backup_root / f"{name}.db") for name in reports}
     snapshot = f"{config.root_dataset}@pre-{VERSION}-{timestamp}"
     _run(["zfs", "snapshot", "-r", snapshot])
     marker = {
@@ -783,6 +780,11 @@ def execute(
     existing = _validate_app_target(config)
     if local_image:
         _ensure_local_image_available(config.image)
+    if config.mode == "upgrade" and (config.root_path / "app" / "app.db").is_file():
+        control_dir = config.root_path / "control"
+        if not (control_dir / ".migrations.db").is_file():
+            if existing.get("state") != "STOPPED" or not (control_dir / ".legacy-writers-stopped").is_file():
+                raise InstallerError("Zatrzymaj writerów legacy i potwierdź przekazanie w .legacy-writers-stopped.")
     _ensure_datasets(config)
     rollback = None
     if config.mode == "upgrade":
@@ -892,7 +894,10 @@ def interactive_answers() -> dict[str, Any]:
     return {
         "mode": mode,
         "app_name": _prompt("Nazwa aplikacji TrueNAS", "penczreq"),
-        "image": _prompt("Wersjonowany obraz OCI", "ghcr.io/<owner>/penczreq:0.5.2"),
+        "image": _prompt(
+            "Obraz OCI (kanał aktualizacji lub wersja)",
+            "ghcr.io/<owner>/penczreq:stable" if mode == "fresh" else "ghcr.io/<owner>/penczreq:0.6.0",
+        ),
         "root_dataset": _prompt("Dataset główny", "POOL/apps/penczreq"),
         "nas_ip": nas_ip,
         "public_port": public_port,
@@ -910,7 +915,7 @@ def interactive_answers() -> dict[str, Any]:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="penczREQ 0.5.2 TrueNAS installer")
+    parser = argparse.ArgumentParser(description="penczREQ 0.6.0 TrueNAS installer")
     parser.add_argument("--answers", type=Path, help="JSON z odpowiedziami instalatora")
     parser.add_argument("--template", type=Path, help="Szablon Compose")
     parser.add_argument(

@@ -1,13 +1,13 @@
-# Instalacja penczREQ 0.5.2 — docelowy TrueNAS SCALE 25.10.6
+# Instalacja penczREQ 0.6.0 na TrueNAS SCALE
 
-Ten dokument opisuje przygotowany instalator wydania `0.5.2`. Przykładowy
+Ten dokument opisuje przygotowany instalator wydania `0.6.0`. Przykładowy
 właściciel obrazu `<owner>` pozostaje placeholderem do czasu skonfigurowania
 zatwierdzonego repozytorium obrazu. Produkcyjne wykonanie wymaga jawnej zgody
 operatora na konkretną operację, świeżych kopii, snapshotu i zaakceptowanego
 planu rollbacku.
 
 Fresh install jest podstawową ścieżką dla nowych użytkowników, ponieważ 0.5.2
-jest planowanym pierwszym publicznym wydaniem. Upgrade `0.4.3 -> 0.5.2` jest
+jest pierwszym publicznym wydaniem. Upgrade `0.4.3 -> 0.5.2` jest
 zachowaną ścieżką migracji istniejącej instalacji legacy.
 
 Instalator obsługuje:
@@ -55,7 +55,7 @@ Po publikacji release jedna udokumentowana komenda pobierze paczkę i jej sumę,
 zweryfikuje SHA-256 przed rozpakowaniem, a następnie uruchomi domyślny dry-run:
 
 ```sh
-version=0.5.2; base="https://github.com/<owner>/penczREQ/releases/download/v${version}"; curl --fail --location --remote-name "${base}/penczreq-installer-${version}.tar.gz" --remote-name "${base}/penczreq-installer-${version}.tar.gz.sha256" && sha256sum --check "penczreq-installer-${version}.tar.gz.sha256" && tar --extract --gzip --file "penczreq-installer-${version}.tar.gz" && sudo "penczreq-installer-${version}/install.sh" --dry-run
+version=0.6.0; base="https://github.com/<owner>/penczREQ/releases/download/v${version}"; curl --fail --location --remote-name "${base}/penczreq-installer-${version}.tar.gz" --remote-name "${base}/penczreq-installer-${version}.tar.gz.sha256" && sha256sum --check "penczreq-installer-${version}.tar.gz.sha256" && tar --extract --gzip --file "penczreq-installer-${version}.tar.gz" && sudo "penczreq-installer-${version}/install.sh" --dry-run
 ```
 
 Nie uruchamiaj skryptu pobranego z sieci, jeśli `sha256sum --check` nie zwróci
@@ -69,7 +69,7 @@ ale nie generuje prawdziwych sekretów, nie wywołuje `midclt`, nie tworzy
 datasetów i nie zmienia aplikacji:
 
 ```sh
-./install.sh --dry-run --output-dir /tmp/penczreq-0.5.2-preview
+./install.sh --dry-run --output-dir /tmp/penczreq-0.6.0-preview
 ```
 
 Można też skopiować `answers.example.json`, wypełnić wyłącznie niesekretne
@@ -79,7 +79,7 @@ wartości i uruchomić:
 ./install.sh \
   --dry-run \
   --answers ./answers.local.json \
-  --output-dir /tmp/penczreq-0.5.2-preview
+  --output-dir /tmp/penczreq-0.6.0-preview
 ```
 
 Wynikiem są `compose.yaml`, dwa zredagowane przykłady env oraz `summary.json`.
@@ -104,10 +104,13 @@ inspekcji/provenance i nie jest wejściem dla tego workflow. Po zweryfikowaniu
 opublikowanej sumy SHA-256 operator importuje Docker archive i potwierdza tag:
 
 ```sh
-sha256sum -c penczreq-0.5.2-docker-amd64.tar.sha256
-sudo docker load -i penczreq-0.5.2-docker-amd64.tar
-sudo docker image inspect ghcr.io/<owner>/penczreq:0.5.2
+sha256sum -c penczreq-0.6.0-docker-amd64.tar.sha256
+sudo docker load -i penczreq-0.6.0-docker-amd64.tar
+sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.0
 ```
+
+W `answers.local.json` ustaw pole `image` na dokładny tag odczytany po imporcie.
+Przykładowy plik odpowiedzi dla instalacji sieciowej wskazuje ruchomy kanał.
 
 ```sh
 ./install.sh --dry-run --local-image --answers ./answers.local.json
@@ -115,9 +118,8 @@ sudo ./install.sh --execute --local-image --answers ./answers.local.json
 ```
 
 Bez jawnej opcji `--local-image` generator zachowuje dotychczasową semantykę:
-nie dodaje pola `pull_policy`. Docelowa polityka pobierania dla przyszłego
-GHCR/version/stable workflow wymaga odrębnej walidacji i nie jest definiowana
-przez ten tryb UAT.
+nie dodaje pola `pull_policy`. W instalacji z rejestru pozwala to TrueNAS
+pobrać obraz wskazany przez zarejestrowany YAML podczas aktualizacji.
 
 ## Tryby dostępu
 
@@ -215,7 +217,10 @@ odpowiedzi.
 
 ## Upgrade istniejącej instalacji legacy 0.4.3 → 0.5.2
 
-W `answers.local.json` ustaw `"mode": "upgrade"`. Instalator wymaga istniejącej
+W `answers.local.json` ustaw `"mode": "upgrade"` i przypnij `image` do
+docelowego wydania (w tej historycznej procedurze tag `0.5.2`) lub do jego
+zweryfikowanego digestu. Po zatwierdzeniu okna serwisowego zatrzymaj obie
+usługi przed wykonaniem kopii i snapshotu. Instalator wymaga istniejącej
 aplikacji, obu env i obu baz. Nie regeneruje `SESSION_SECRET`,
 `CONTROL_SESSION_SECRET` ani `CONFIG_ENCRYPTION_KEY`; odmawia działania, gdy
 klucze są brakujące lub klucze szyfrowania Public/Control są różne.
@@ -247,19 +252,86 @@ aktualna, instalator zachowuje jej bajty i naprawia wyłącznie metadane do
 
 ## Prosta aktualizacja obrazu a migrator
 
-Samo wskazanie nowszego obrazu jest dozwolone wyłącznie wtedy, gdy zgodne
-pozostają: Compose i entrypointy, porty, mounty i uprawnienia, wymagane zmienne
-oraz sekrety, schemat obu baz i kontrakt kopii/rollbacku. Także wtedy operator
-zapisuje aktualny digest, wykonuje kontrole obu baz i tworzy świeżą parę kopii.
-Aktualizacja powinna wskazywać zatwierdzony tag numerowany lub jego digest, a nie
-niezweryfikowany tag ruchomy.
+Control wykonuje typowe migracje przy starcie. Przed zapisem nowego buildu
+zabezpiecza obie bazy w /backups/pre-update. Public, CLI i zadania w tle
+respektują wspólną blokadę. Przy pierwszym przejściu z historycznej 0.5.2
+zatrzymaj aplikację i CLI, potwierdź STOPPED i wykonaj kopię oraz snapshot.
+W katalogu montowanym jako /control-data utwórz pusty plik .legacy-writers-stopped.
+Utrzymuj starą aplikację zatrzymaną aż do zakończenia przekazania.
 
-Zmiana Compose, portów, datasetów, mountów, sekretów, schematu, kolejności
-migracji, trusted proxy albo metadanych Custom App wymaga wersjonowanego
-migratora. Dry-run migratora musi zakończyć się `mutations_performed: false`, nie
-może generować prawdziwych sekretów ani wywoływać metod mutujących TrueNAS.
+W nowej instalacji ze śledzeniem aktualizacji oba serwisy wskazują
+`ghcr.io/<owner>/penczreq:stable` dla linii zgodnej z 0.5.2.
+Użyj wygenerowanego YAML i istniejących na NAS plików env oraz host paths.
+W tym trybie pomiń `--local-image`. W Apps → Configuration → Settings sprawdź
+wykrywanie aktualizacji obrazów. Po pojawieniu się „Update available” wybierz
+penczREQ i Update. Przy zwykłej aktualizacji YAML pozostaje taki sam. Po
+zakończeniu porównaj wersję i digest z wydaniem, sprawdź oba healthchecki,
+ustawienia i zapisany rekord użytkownika. Jeśli obraz jest aktualny w GHCR,
+a aktualizacji nie widać, sprawdź dokładne tagi obu usług, dostęp NAS do
+rejestru i cykl sprawdzania obrazów.
 
-Schemat planowanego pierwszego publicznego wydania 0.5.2 zawiera nullable
+Na TrueNAS SCALE 25.10.7 odseparowana Custom App wykryła zmianę digestu
+w GHCR. Zatwierdzenie Update w panelu odtworzyło Public i Control z nowego
+obrazu. Zachowały się obie bazy, konta, ustawienia języka, zgłoszenie,
+zarejestrowany YAML i oba env. W osobnej próbie wadliwego obrazu nadrzędny
+job `app.upgrade` miał status SUCCESS, a `app.redeploy` zakończył się FAILED.
+Control zakończył pracę, Public był niedostępny, a znacznik aktualizacji zniknął.
+W takim przypadku sprawdź job potomny i oba healthchecki. W UAT przywrócenie
+snapshotu i przypięcie poprzedniego digestu przywróciło działanie aplikacji.
+
+Przejście z lokalnego RC wymaga jednorazowego porównania wersji, schematu
+i zarejestrowanego YAML. Zabezpiecz obie bazy, snapshot rekurencyjny,
+poprzedni obraz i konfigurację. Dopiero po zatwierdzeniu zmień odwołanie obu
+serwisów na kanał i usuń `pull_policy: never`, zachowując te same montowania
+i pliki env. Jeśli potrzebna jest migracja, wykonaj ją najpierw instalatorem
+z numerowanym obrazem. Panel Apps nie uruchamia naszego instalatora.
+Nie przywraca też host paths przy rollbacku aplikacji.
+
+Stała instancja UAT używa `:uat` w obu serwisach oraz własnych datasetów,
+portów, kont i plików env. W Public ustaw WEB_PUSH_DELIVERY=disabled. Oba
+kanały używają Apps → Update. Osobny migrator obsługuje zmiany wymagające
+interwencji operatora, np. nowego montowania lub niedostępnego klucza.
+
+Kontrole baz przy `--execute` wymagają miejsca w `/dev/shm` na prywatne kopie obu baz razem z WAL lub dziennikiem, a przy aktualizacji także na eksport kopii. Instalator używa jednej rekurencyjnej migawki ZFS i sprawdza, czy każdy plik pochodzi z właściwej migawki dziecka. Nowa próba gotowości pobiera nową migawkę. Migawka rollbacku i zweryfikowana para kopii pozostają dostępne po aktualizacji.
+
+### Uprawnienia stałej instancji UAT pod udziałem SMB
+
+1. W **Datasets** sprawdź punkt montowania rodzica, typ ACL, ACL Mode oraz
+   właściciela. W **Shares → Windows (SMB) Shares** sprawdź także udziały
+   obejmujące rodzica lub katalog poniżej planowanego UAT. Dostęp klienta
+   zależy zarówno od ACL udziału, jak i praw do przejścia przez katalogi.
+   Właściwości ZFS i źródło ich wartości możesz odczytać poleceniem
+   `zfs get -o name,property,value,source acltype,aclmode,aclinherit DATASET`.
+2. Przed zapisaniem sekretów utwórz prywatny dataset UAT. Pod udziałem
+   NFSv4 wybierz NFSv4 również dla każdego osobno montowanego dziecka.
+   Sprawdź wartości po utworzeniu. Dla rodzica używającego
+   `nfsv4/passthrough/passthrough` taki sam zestaw obsługuje zmianę trybu
+   prywatnych plików przez aplikację. Sam wybór presetu ani zgodność
+   właściwości ZFS nie określają, kto ma dostęp do plików. Pozostaw tworzenie
+   dodatkowego udziału SMB wyłączone.
+3. Skontroluj wpisy ACL na nowym korzeniu i flagi dziedziczenia. Daj
+   administratorowi dostęp do korzenia (np. `0700`) i jego plików env
+   (`0600`). Zamontuj osobno katalogi danych Public, Control i kopii.
+   UID/GID kontenera muszą mieć wymagany dostęp wewnątrz tych montowań.
+   Sprawdź też prywatność klucza VAPID i katalogów kopii przedmigracyjnych.
+   Rekurencyjne skopiowanie ACL udziału może przyznać grupie aplikacji
+   dostęp do sekretów. Instalator 0.5.2 tworzy własny układ datasetów
+   i ustawia właściciela ich korzeni. Przy prywatnym korzeniu zarządzanym
+   przez operatora przygotuj host paths oddzielnie.
+4. Przed naprawą istniejącego UAT zatrzymaj jego procesy, zapisz właściwości
+   ZFS wraz ze źródłami, granice montowań, UID/GID, tryby oraz rozszerzone
+   i domyślne ACL. Wykonaj snapshot UAT. Zmiana typu nie tłumaczy nazwanych
+   wpisów POSIX na wpisy NFSv4. Jeżeli takie wpisy istnieją, przygotuj
+   odwzorowanie praw przed zmianą. Przy prostych prawach porównaj wszystkie
+   ścieżki po zmianie, zanim ponownie włączysz aplikację. Odtworzenie
+   właściwości ZFS wymaga osobnego kroku przy ewentualnym rollbacku.
+5. Sprawdź listowanie przez zwykłą sesję SMB i próbę utworzenia, zmiany nazwy
+   oraz usunięcia pliku tymczasowego w każdym zapisywalnym montowaniu jako
+   użytkownik usługi. Sprawdź źródło alertu SMBPath i aktywne alerty.
+   Po pierwszym **Apps → Update** skontroluj oba zadania TrueNAS, wewnętrzne
+   healthchecki, dziennik Control, integralność obu baz i sumy pary kopii.
+
+Schemat pierwszego publicznego wydania 0.5.2 zawiera nullable
 `requests.title_en`. Upgrade `0.4.3 -> 0.5.2` nie jest prostą aktualizacją image-only.
 Oficjalny tryb
 `upgrade` tworzy najpierw sprawdzoną parę kopii i snapshot rollbacku, następnie
@@ -281,7 +353,10 @@ Przygotowany workflow wydania ma tworzyć paczkę instalatora, sumy SHA-256,
 manifest wydania i release notes, a po rzeczywistym zbudowaniu obrazu także SPDX
 SBOM oraz raporty skanów. Obraz `:<wersja>` jest kotwicą rollbacku; `:stable`
 może zostać przesunięty dopiero po zaakceptowanym wydaniu. Push do `main` nie
-publikuje obrazu i nie aktualizuje NAS-a. Na Windows 11 z Docker Desktop
+publikuje obrazu i nie aktualizuje NAS-a. Przed utworzeniem kolejnego wydania
+sprawdź reguły tagów w Settings → Environments → release. Przy liście
+pojedynczych tagów dodaj dokładny tag zatwierdzonego wydania i zachowaj
+wymagany przegląd wdrożenia. Na Windows 11 z Docker Desktop
 wykonano lokalnie realne buildy Linux/amd64, niezależny rebuild bez cache, SPDX
 image SBOM, Trivy image scan i utwardzony runtime smoke Public/Control. Osobna
 walidacja TrueNAS SCALE 25.10.6 potwierdziła fresh install, upgrade, rollback i
@@ -352,9 +427,11 @@ Zatrzymaj dalsze działania i zachowaj komunikat błędu. Kontrolowany rollback
 produkcyjny obejmuje:
 
 1. zatrzymanie Custom App;
-2. rollback rekursywnych snapshotów zapisanych w `ROLLBACK.json` albo
-   przywrócenie pary baz z tego samego backupu;
-3. wskazanie poprzedniego numerowanego obrazu i poprzedniego Compose;
+2. przywrócenie snapshotów głównego datasetu i jego dzieci z `ROLLBACK.json`.
+   Sama para kopii SQLite wystarcza tylko wtedy, gdy zmiany dotyczyły wyłącznie
+   baz i dostępne są odpowiadające im konfiguracja oraz klucze;
+3. przywrócenie poprzedniego zarejestrowanego Compose i przypięcie dawnego
+   digestu. Dla lokalnego RC zachowaj archiwum Docker, jego sumę, tag i ID obrazu;
 4. uruchomienie obu usług;
 5. `quick_check`, foreign keys, logowanie Public/Control, dane i Web Push.
 
@@ -368,8 +445,9 @@ Installer używa lokalnego klienta middleware `midclt` i jobów `app.create`,
 `app.update` oraz warunkowo `app.start`. Odpowiada to namespace'owi wersjonowanego
 JSON-RPC API TrueNAS 25.10 dla Custom Apps z
 `custom_compose_config_string`. Numer API nie jest deklaracją empirycznej
-certyfikacji całej gałęzi 25.10.x; zweryfikowanym targetem jest TrueNAS SCALE
-25.10.6. Compose zawiera `x-portals`, które TrueNAS wykorzystuje do
+certyfikacji całej gałęzi 25.10.x. Instalator sprawdzono na 25.10.6,
+a aktualizację obrazów z panelu i odzyskiwanie danych również na 25.10.7.
+Compose zawiera `x-portals`, które TrueNAS wykorzystuje do
 pokazania klikalnych linków Public i Control.
 
 - API 25.10: <https://api.truenas.com/v25.10/api_methods_app.create.html>
@@ -382,3 +460,7 @@ kontenerom dostępu do Docker/TrueNAS i nie usuwa historycznego stagingu. Nie
 publikuje obrazu ani repozytorium. Konfiguracja ownera GHCR, publikacja i
 migracja produkcyjna są oddzielnymi, kontrolowanymi krokami
 wydaniowymi/operacyjnymi.
+
+## Diagnostyka SQLite na działającym NAS-ie
+
+Do kontroli operatorskiej użyj [procedury odczytu z migawki ZFS](../../docs/DIAGNOSTYKA-SQLITE.md). Obejmuje ona Public, Control i dziennik migracji.

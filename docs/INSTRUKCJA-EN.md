@@ -1,4 +1,4 @@
-# penczREQ 0.5.2 — user and administrator guide
+# penczREQ 0.6.0 — user and administrator guide
 
 [Polski](INSTRUKCJA-PL.md) | [English](INSTRUKCJA-EN.md)
 
@@ -162,23 +162,18 @@ keys are redacted in the audit trail.
 
 ## TrueNAS, update and rollback
 
-Fresh install is the primary route for new 0.5.2 users. The TrueNAS configurator
+Fresh install is the primary route for new 0.6.0 users. The TrueNAS configurator
 is dry-run by default; mutations require explicit `--execute` on the NAS and
 operator approval for that concrete change. The validator technically accepts
 the TrueNAS SCALE 25.10.x branch, while TrueNAS SCALE 25.10.6 is the empirically
 validated target.
 
 Upgrade `0.4.3 -> 0.5.2` remains the migration path for an existing legacy
-installation. It is not required for a new user starting with 0.5.2. The
+installation. It is not required for a new user starting with 0.6.0. The
 detailed guide is in
 [`../deploy/truenas/INSTALL.md`](../deploy/truenas/INSTALL.md).
 
-A simple image-only update is eligible only when Compose, ports, mounts, secrets
-and database contracts remain compatible. A change to any of those surfaces
-requires the versioned migrator, both database checks, a consistent backup pair,
-a ZFS snapshot and a recorded rollback plan. The numbered image is the rollback
-anchor; `:stable` points to the most recently approved release. See
-[`UPDATE.md`](UPDATE.md).
+Select the app and **Update**. Control backs up both databases before a new build writes and runs compatible migrations at startup. Production tracks `:stable`. The isolated test app tracks `:uat`. See the [legacy handover and recovery guide](UPDATE.md).
 
 ## Tests and diagnostics
 

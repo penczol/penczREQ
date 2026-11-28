@@ -10,7 +10,7 @@ def test_version_is_050():
     main = (ROOT / "request_app" / "main.py").read_text(encoding="utf-8")
     package = (ROOT / "request_app" / "__init__.py").read_text(encoding="utf-8")
     assert 'APP_VERSION = __version__' in main
-    assert '__version__ = "0.5.2"' in package
+    assert '__version__ = "0.6.0"' in package
 
 
 def test_status_select_is_not_an_action_element():
@@ -39,8 +39,8 @@ def test_assets_are_cache_busted_and_mobile_layout_is_preserved():
     index = (ROOT / "request_app" / "templates" / "index.html").read_text(encoding="utf-8")
     css = (ROOT / "request_app" / "static" / "v030.css").read_text(encoding="utf-8")
     assert "v030.css" in base
-    assert "?v={{ app_version }}" in base
-    assert "?v={{ app_version }}" in index
+    assert "?v={{ release_id | urlencode }}" in base
+    assert "?v={{ release_id | urlencode }}" in index
     assert "@media (max-width: 680px)" in css
     assert "display: contents" in css
 

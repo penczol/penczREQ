@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,11 +17,12 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .migrations import RELEASE, writer_session, writer_thread
 from . import __version__
 from .config import Settings, load_settings
 from .audit import SecurityAudit
 from .auth_protection import LoginProtection
-from .changelog import changelog_for, update_notification_bodies
+from .changelog import changelog_for
 from .database import Database
 from .http_security import (
     AllowedHostsMiddleware,
@@ -45,8 +46,8 @@ from .rate_limit import SlidingWindowLimiter
 from .repository import Repository, RepositoryError
 from .secure_config import SecureConfigError, SecureConfigStore
 from .security import create_session, delete_other_sessions, delete_session, get_session_user, prune_expired_sessions
-from .tmdb import TMDBClient, TMDBError
-from .updates import notify_upcoming_request, notify_users_about_update
+from .tmdb import TMDB_MAX_PAGE, TMDBClient, TMDBError
+from .updates import notify_upcoming_request
 
 
 APP_VERSION = __version__
@@ -55,6 +56,11 @@ LANGUAGE_COOKIE = "penczreq_language"
 LOGIN_CSRF_COOKIE = "penczreq_login_csrf"
 logger = logging.getLogger(__name__)
 settings: Settings = load_settings()
+IS_UAT = settings.deployment == "uat"
+if IS_UAT:
+    ADMIN_VIEW_COOKIE += "_uat"
+    LANGUAGE_COOKIE += "_uat"
+    LOGIN_CSRF_COOKIE += "_uat"
 COOKIE_NAME = settings.public_cookie_name
 db = Database(settings.database_path)
 repo = Repository(db)
@@ -63,11 +69,11 @@ audit = SecurityAudit(db, settings.logs_dir)
 login_protection = LoginProtection(db, audit)
 rate_limiter = SlidingWindowLimiter()
 tmdb = TMDBClient(secure_config.tmdb_token, settings.posters_dir, settings.poster_max_bytes)
-push_service = PushService(db, settings.vapid_private_key_path, settings.vapid_subject)
+push_service = PushService(db, settings.vapid_private_key_path, settings.vapid_subject, deployment=settings.deployment)
 auth_semaphore = asyncio.Semaphore(2)
 static_dir = Path(__file__).parent / "static"
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-templates.env.globals["changelog_for"] = changelog_for
+templates.env.globals.update(changelog_for=changelog_for, is_uat=IS_UAT)
 
 
 async def refresh_release_metadata() -> None:
@@ -109,7 +115,7 @@ async def maintenance_loop() -> None:
 async def push_loop() -> None:
     while True:
         try:
-            await asyncio.to_thread(push_service.deliver_pending)
+            await writer_thread(settings, push_service.deliver_pending)
         except Exception:
             logger.exception("Nie udało się przetworzyć kolejki Web Push.")
         await asyncio.sleep(3)
@@ -117,7 +123,13 @@ async def push_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    db.initialize()
+    with writer_session(settings):
+        async with serving():
+            yield
+
+
+@asynccontextmanager
+async def serving():
     if db.quick_check() != "ok":
         raise RuntimeError("Baza aplikacji nie przeszła kontroli integralności.")
     secure_config.initialize(
@@ -129,24 +141,7 @@ async def lifespan(_: FastAPI):
         repo.require_admin_exists()
     else:
         repo.enforce_roles(settings.public_admin_username, settings.public_admin_bootstrap_password)
-    login_protection.migrate_legacy_lockouts()
-    upgraded_accounts = repo.require_password_policy_upgrade()
-    if upgraded_accounts:
-        audit.emit(
-            "password_policy_upgrade_required", severity="warning",
-            details={"accounts": upgraded_accounts, "minimum_length": 15},
-        )
     push_service.initialize()
-    public_update, admin_update = update_notification_bodies(APP_VERSION, "pl")
-    public_update_en, admin_update_en = update_notification_bodies(APP_VERSION, "en")
-    notify_users_about_update(
-        db,
-        APP_VERSION,
-        public_update,
-        admin_update,
-        public_update_en,
-        admin_update_en,
-    )
     repo.promote_due_requests()
     tasks = [
         asyncio.create_task(release_loop()),
@@ -188,7 +183,9 @@ async def add_user_to_request(request: Request, call_next):
         secure=settings.cookie_secure,
         no_store=request.url.path in {"/login", "/force-password"},
     )
-    if request.url.path == "/service-worker.js":
+    if request.url.path == "/api/release":
+        response.headers["Cache-Control"] = "no-store"
+    elif request.url.path == "/service-worker.js":
         response.headers["Cache-Control"] = "no-cache"
     elif request.url.path.startswith("/static/icons/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
@@ -216,6 +213,7 @@ def page_context(request: Request, **extra: Any) -> dict[str, Any]:
         "csrf_token": user["csrf_token"] if user else "",
         "app_env": settings.app_env,
         "app_version": APP_VERSION,
+        "release_id": RELEASE,
         "language": request.state.language,
         "t": translator(request.state.language),
         "client_translations": client_translations(request.state.language),
@@ -425,9 +423,14 @@ async def poster(filename: str, user=Depends(require_user)):
 @app.get("/manifest.webmanifest", include_in_schema=False)
 async def web_manifest(request: Request):
     return JSONResponse(
-        manifest_document(request.state.language),
+        manifest_document(request.state.language, settings.deployment),
         media_type="application/manifest+json",
     )
+
+
+@app.get("/api/release", include_in_schema=False)
+async def current_release():
+    return {"release": RELEASE}
 
 
 @app.get("/service-worker.js", include_in_schema=False)
@@ -456,7 +459,7 @@ async def set_language(
     user = request.state.user
     if user:
         verify_csrf(request, user, csrf_token)
-        await asyncio.to_thread(repo.set_user_language, user["id"], language)
+        await writer_thread(settings, repo.set_user_language, user["id"], language)
     destination = next_path if next_path.startswith("/") and not next_path.startswith("//") else "/"
     response = RedirectResponse(destination, status_code=303)
     set_language_cookie(response, language)
@@ -482,9 +485,9 @@ async def login(
         request.state.language,
     )
     if len(username) > 64 or len(password) > 128:
-        await asyncio.to_thread(login_protection.record_failure, ip, normalized)
+        await writer_thread(settings, login_protection.record_failure, ip, normalized)
         return render_login_page(request, status_code=401, error=generic_error)
-    gate = await asyncio.to_thread(login_protection.check, ip, normalized)
+    gate = await writer_thread(settings, login_protection.check, ip, normalized)
     if gate.blocked:
         response = render_login_page(request, status_code=429, error=generic_error)
         response.headers["Retry-After"] = str(gate.retry_after)
@@ -492,15 +495,15 @@ async def login(
     if gate.delay_seconds:
         await asyncio.sleep(gate.delay_seconds)
     async with auth_semaphore:
-        user = await asyncio.to_thread(repo.authenticate, normalized, password, ip)
+        user = await writer_thread(settings, repo.authenticate, normalized, password, ip)
     if not user:
-        failure_gate = await asyncio.to_thread(login_protection.record_failure, ip, normalized)
+        failure_gate = await writer_thread(settings, login_protection.record_failure, ip, normalized)
         status_code = 429 if failure_gate.blocked else 401
         response = render_login_page(request, status_code=status_code, error=generic_error)
         if failure_gate.blocked:
             response.headers["Retry-After"] = str(failure_gate.retry_after)
         return response
-    await asyncio.to_thread(login_protection.record_success, ip, normalized)
+    await writer_thread(settings, login_protection.record_success, ip, normalized)
     audit.emit(
         "login_success", actor_type="public_user", actor_id=user["id"],
         username=user["username"], ip_address=ip,
@@ -516,7 +519,8 @@ async def login(
     )
     set_language_cookie(response, user["language"])
     response.delete_cookie(ADMIN_VIEW_COOKIE, path="/")
-    response.delete_cookie("request_session", path="/")
+    if not IS_UAT:
+        response.delete_cookie("request_session", path="/")
     return response
 
 
@@ -535,7 +539,8 @@ async def logout(request: Request, csrf_token: Annotated[str, Form()] = ""):
     if user:
         set_language_cookie(response, user["language"])
     response.delete_cookie(COOKIE_NAME, path="/")
-    response.delete_cookie("request_session", path="/")
+    if not IS_UAT:
+        response.delete_cookie("request_session", path="/")
     response.delete_cookie(ADMIN_VIEW_COOKIE, path="/")
     return response
 
@@ -566,13 +571,13 @@ async def force_password(
         error = localize_message("Wprowadzone hasła nie są identyczne.", request.state.language)
     else:
         try:
-            await asyncio.to_thread(repo.set_password, user["id"], new_password, force_change=False)
+            await writer_thread(settings, repo.set_password, user["id"], new_password, force_change=False)
         except RepositoryError as exc:
             error = localize_message(str(exc), request.state.language)
     if error:
         return render_page(request, "force_password.html", status_code=400, error=error)
-    await asyncio.to_thread(delete_other_sessions, db, user["id"])
-    session = await asyncio.to_thread(
+    await writer_thread(settings, delete_other_sessions, db, user["id"])
+    session = await writer_thread(settings,
         create_session, db, user["id"], secret=settings.session_secret, days=settings.session_days
     )
     audit.emit(
@@ -662,12 +667,15 @@ class ProxySettingsBody(BaseModel):
 
 
 @app.get("/api/tmdb/search")
-async def api_tmdb_search(q: str, request: Request, user=Depends(require_user)):
+async def api_tmdb_search(
+    q: str, request: Request, page: Annotated[int, Query(ge=1, le=TMDB_MAX_PAGE)] = 1,
+    user=Depends(require_user),
+):
     query = q.strip()
     if len(query) < 2 or len(query) > 100:
         raise RepositoryError("Wyszukiwana fraza musi mieć 2–100 znaków.")
     enforce_rate_limit("tmdb-search", f"{user['id']}:{client_ip(request)}", limit=30, window_seconds=60)
-    return {"items": await tmdb.search(query, request.state.language)}
+    return await tmdb.search(query, request.state.language, page)
 
 
 @app.get("/api/tmdb/{media_type}/{tmdb_id}")
@@ -913,12 +921,12 @@ async def api_change_password(body: PasswordBody, request: Request, user=Depends
     verify_csrf(request, user)
     if body.new_password != body.confirm_password:
         raise RepositoryError("Wprowadzone hasła nie są identyczne.")
-    await asyncio.to_thread(
+    await writer_thread(settings,
         repo.set_password, user["id"], body.new_password,
         current_password=body.current_password, force_change=False,
     )
-    await asyncio.to_thread(delete_other_sessions, db, user["id"])
-    session = await asyncio.to_thread(
+    await writer_thread(settings, delete_other_sessions, db, user["id"])
+    session = await writer_thread(settings,
         create_session, db, user["id"], secret=settings.session_secret, days=settings.session_days
     )
     audit.emit(

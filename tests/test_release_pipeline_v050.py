@@ -99,7 +99,68 @@ def public_tree_paths() -> list[Path]:
 
 
 def test_project_version_has_one_canonical_source():
-    assert installer_builder.project_version() == __version__ == "0.5.2"
+    assert installer_builder.project_version() == __version__ == "0.6.0"
+
+
+@pytest.mark.parametrize("version,baseline,changes,channel", [
+    ("0.5.3", "0.5.2", [], "stable"),
+    ("0.6.0", "0.6.0", ["users.example"], None),
+    ("0.6.1", "0.6.0", [], None),
+    ("0.6.0", "0.5.2", ["users.example"], "stable"),
+    ("0.5.3", "0.6.0", [], None),
+    ("0.5.3", "latest", [], None),
+])
+def test_packaged_update_channel(tmp_path, monkeypatch, version, baseline, changes, channel):
+    monkeypatch.setattr(installer_builder, "VERSION", version)
+    monkeypatch.setattr(installer_builder, "SOURCE_ROOT", tmp_path)
+    policy = {"update_mode": "automatic", "version": version, "channel_baseline": baseline, "database_schema_changes": changes}
+    path = tmp_path / "update-policy.json"
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    identity = installer_builder.ReleaseIdentity(PUBLIC_REPOSITORY)
+    if channel is None:
+        with pytest.raises(ValueError):
+            installer_builder.update_policy()
+    else:
+        assert identity.stable_image == f"ghcr.io/example-owner/penczreq:{channel}"
+        policy["version"] = "0.4.3"
+        path.write_text(json.dumps(policy), encoding="utf-8")
+        with pytest.raises(ValueError):
+            installer_builder.update_policy()
+
+
+def test_manual_migration_publishes_only_a_numbered_artifact(tmp_path, monkeypatch):
+    manual = {"version": __version__, "channel_baseline": "0.5.2",
+              "database_schema_changes": [], "update_mode": "manual"}
+    monkeypatch.setattr(installer_builder, "update_policy", lambda: manual)
+    monkeypatch.setattr(release_builder, "update_policy", lambda: manual)
+    release_builder.build(tmp_path, repository=PUBLIC_REPOSITORY)
+    manifest = json.loads((tmp_path / "release-manifest.json").read_text())
+    assert manifest["image"]["moving"] is None
+    assert manifest["update_policy"]["current_release_requires_migrator"] is True
+    assert installer_builder.ReleaseIdentity(PUBLIC_REPOSITORY).stable_image.endswith(":0.6.0")
+    text, _ = workflow("release.yml")
+    assert 'manual) test -z "$stable"' in text
+    assert "if: env.CHANNEL_IMAGE != ''" in text
+
+
+def test_uat_publishes_only_on_an_explicit_request():
+    text, document = workflow("uat.yml")
+    assert set(document["on"]) == {"push", "workflow_dispatch"}
+    assert document["on"]["push"]["branches"] == ["codex/truenas-update-uat"]
+    assert "github.event.head_commit.message == 'Publish tested UAT image'" in text
+    assert "git diff --quiet HEAD^ HEAD" in text
+    assert document["permissions"] == {"contents": "read"}
+    publish = document["jobs"]["publish"]
+    assert publish["needs"] == "verify" and publish["permissions"]["packages"] == "write"
+    assert "checkout@" not in str(publish) and "stable" not in text
+    assert 'docker push "$ref"' in text and '-t "$repo:uat"' in text
+    assert "tools/container-smoke.sh" in text and "publication_gate.py" in text
+    steps = document["jobs"]["verify"]["steps"]
+    scan = next(i for i, step in enumerate(steps) if step.get("with", {}).get("image-ref") == "penczreq:uat-candidate")
+    policy = next(i for i, step in enumerate(steps) if "enforce_image_vulnerability_policy.py" in step.get("run", ""))
+    transfer = next(i for i, step in enumerate(steps) if "upload-artifact@" in step.get("uses", ""))
+    assert scan < policy < transfer
+    assert not steps[policy].get("continue-on-error")
 
 
 def test_release_artifacts_are_deterministic_and_self_verifying(tmp_path):
@@ -120,13 +181,14 @@ def test_release_artifacts_are_deterministic_and_self_verifying(tmp_path):
     manifest = json.loads((first / "release-manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == __version__
     assert manifest["image"] == {
-        "immutable": "ghcr.io/example-owner/penczreq:0.5.2",
+        "immutable": "ghcr.io/example-owner/penczreq:0.6.0",
         "moving": "ghcr.io/example-owner/penczreq:stable",
     }
     assert manifest["update_policy"] == {
-        "compose_or_schema_change_requires_migrator": True,
-        "current_release_requires_migrator": True,
-        "database_schema_changes": ["requests.title_en"],
+        "channel_baseline": "0.5.2",
+        "update_mode": "automatic",
+        "current_release_requires_migrator": False,
+        "database_schema_changes": ["requests.title_en", "penczreq_component"],
         "main_push_updates_production": False,
         "numbered_image_is_rollback_anchor": True,
         "stable_requires_approved_release": True,
@@ -163,9 +225,9 @@ def test_public_release_identity_preserves_github_case_and_normalizes_registry_o
     identity = installer_builder.ReleaseIdentity(repository)
     assert identity.github_repository == repository
     assert identity.github_release_base == (
-        "https://github.com/Example-Owner/Custom.Repo/releases/download/v0.5.2"
+        "https://github.com/Example-Owner/Custom.Repo/releases/download/v0.6.0"
     )
-    assert identity.versioned_image == "ghcr.io/example-owner/penczreq:0.5.2"
+    assert identity.versioned_image == "ghcr.io/example-owner/penczreq:0.6.0"
     assert identity.stable_image == "ghcr.io/example-owner/penczreq:stable"
     release_builder.build(tmp_path, repository=repository)
     with tarfile.open(tmp_path / f"penczreq-installer-{__version__}.tar.gz") as package:
@@ -215,12 +277,19 @@ def load_packaged_installer(contents, monkeypatch):
 def test_public_installer_contains_resolved_locators_and_real_interactive_default(
     public_installer, monkeypatch
 ):
-    image = "ghcr.io/example-owner/penczreq:0.5.2"
+    image = "ghcr.io/example-owner/penczreq:stable"
     assert json.loads(public_installer["answers.example.json"])["image"] == image
     module = load_packaged_installer(public_installer, monkeypatch)
     monkeypatch.setattr(module, "_prompt", lambda _label, default: default)
     assert module.interactive_answers()["image"] == image
-    assert "https://github.com/example-owner/penczREQ/releases/download/v0.5.2" in (
+    monkeypatch.setattr(module, "_prompt", lambda label, default: "upgrade" if label.startswith("Tryb") else default)
+    assert module.interactive_answers()["image"] == "ghcr.io/example-owner/penczreq:0.6.0"
+    for channel in ("stable", "stable-0.6.0"):
+        answers = module.interactive_answers()
+        answers["image"] = f"ghcr.io/example-owner/penczreq:{channel}"
+        with pytest.raises(module.InstallerError, match="Migrator"):
+            module.InstallConfig.from_mapping(answers)
+    assert "https://github.com/example-owner/penczREQ/releases/download/v0.6.0" in (
         public_installer["INSTALL.md"]
     )
     assert image in public_installer["INSTALL.md"]
@@ -229,8 +298,8 @@ def test_public_installer_contains_resolved_locators_and_real_interactive_defaul
         assert "github.com/<owner>/" not in content
     original = (ROOT / "deploy/truenas/installer.py").read_text(encoding="utf-8")
     assert public_installer["installer.py"].replace(
-        image, "ghcr.io/<owner>/penczreq:0.5.2"
-    ) == original
+        image, "ghcr.io/<owner>/penczreq:stable"
+    ).replace("ghcr.io/example-owner/penczreq:0.6.0", "ghcr.io/<owner>/penczreq:0.6.0") == original
 
 
 def test_public_installer_still_rejects_manual_placeholder_before_mutations(
@@ -246,12 +315,12 @@ def test_public_installer_still_rejects_manual_placeholder_before_mutations(
         raise ReachedTargetValidation
 
     monkeypatch.setattr(module, "_validate_app_target", stop_at_target)
-    for image in ("ghcr.io/<owner>/penczreq:0.5.2", "ghcr.io/OWNER/penczreq:0.5.2"):
+    for image in ("ghcr.io/<owner>/penczreq:0.6.0", "ghcr.io/OWNER/penczreq:0.6.0"):
         with pytest.raises(module.InstallerError, match="placeholder"):
             module.execute(SimpleNamespace(image=image), "unused")
     # A real owner must pass the unchanged guard; all NAS operations remain unreachable.
     with pytest.raises(ReachedTargetValidation):
-        module.execute(SimpleNamespace(image="ghcr.io/example-owner/penczreq:0.5.2"), "unused")
+        module.execute(SimpleNamespace(image="ghcr.io/example-owner/penczreq:0.6.0"), "unused")
 
 
 def test_public_locator_rendering_rejects_unknown_locator_without_rewriting_guard():
@@ -260,7 +329,7 @@ def test_public_locator_rendering_rejects_unknown_locator_without_rewriting_guar
     assert installer_builder.render_public_locators("installer.py", guard, identity) == guard
     with pytest.raises(ValueError, match="Unresolved public locator"):
         installer_builder.render_public_locators(
-            "installer.py", b"ghcr.io/<owner>/unexpected-package:0.5.2", identity
+            "installer.py", b"ghcr.io/<owner>/unexpected-package:0.6.0", identity
         )
 
 
@@ -313,7 +382,7 @@ def test_offline_inspect_matches_built_and_exported_release_image(public_install
         ).replace("${version}", __version__)
 
     source = (ROOT / "deploy/truenas/INSTALL.md").read_text(encoding="utf-8")
-    assert "sudo docker image inspect ghcr.io/<owner>/penczreq:0.5.2" in source
+    assert "sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.0" in source
     inspected = re.search(r"^sudo docker image inspect (\S+)$", public_installer["INSTALL.md"], re.MULTILINE).group(1)
     assert inspected == resolve(save[-1]) == resolve(image)
 
@@ -430,7 +499,8 @@ def test_ci_and_release_share_fail_closed_image_policy_and_preserve_evidence():
             assert "dist/trivy-image.json" in seal["run"]
             publish = document["jobs"]["publish"]
             assert publish["needs"] == "verify"
-            assert "dist/trivy-image.json" in publish["steps"][-1]["run"]
+            upload_assets = next(step for step in publish["steps"] if "gh release upload" in step.get("run", ""))
+            assert "dist/trivy-image.json" in upload_assets["run"]
 
 
 def test_release_requires_approval_license_and_promotes_stable_last():
@@ -467,9 +537,10 @@ def test_release_requires_approval_license_and_promotes_stable_last():
     assert not re.search(r"\b(PAT|PERSONAL_ACCESS_TOKEN)\b", text)
     assert all(re.search(r"@[0-9a-f]{40}(?:\s|$)", item) for item in all_uses(document))
     immutable_push = text.index('docker push "${image}"')
-    stable_tag = text.index('docker tag "${image}" "${stable}"')
-    stable_push = text.index('docker push "${stable}"')
-    assert immutable_push < stable_tag < stable_push
+    promotion = text.index('imagetools create --prefer-index=false --tag "$CHANNEL_IMAGE"')
+    assert immutable_push < text.index("gh release upload") < promotion
+    assert 'if exists "$image"; then' in text
+    assert 'test "$stable" = "$repo:stable"' in text
     assert "--execute" not in text
     assert "midclt" not in text
 
@@ -513,7 +584,7 @@ def test_documentation_defines_release_update_and_privacy_boundaries():
     )
     assert "AGPL-3.0-only" in readme
     assert "No license has been selected yet" not in readme
-    assert "An image-only update" in readme
+    assert all(term in readme for term in (":stable", ":uat", "before a new build writes"))
     assert "private management plane" in readme
     assert "English user and administrator guide" in readme
     assert "Polska instrukcja użytkownika i administratora" in readme

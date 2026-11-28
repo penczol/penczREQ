@@ -97,7 +97,7 @@ JavaScript validation checks.
 
 ### TrueNAS SCALE
 
-The TrueNAS installer is dry-run first. It supports a fresh 0.5.2 installation
+The TrueNAS installer is dry-run first. It supports a fresh 0.6.0 installation
 and the documented legacy upgrade path, generates separate secrets, validates
 Compose, and prepares the required datasets and portals. Start with the full
 [TrueNAS installation guide](deploy/truenas/INSTALL.md):
@@ -111,7 +111,7 @@ deploy/truenas/install.sh \
 
 Review the generated, redacted preview before any `--execute` run. The
 `--local-image` option is for an image already present in the TrueNAS image
-store; normal release deployments use a versioned GHCR image. Never put TMDB,
+store; normal TrueNAS installations can follow a compatible GHCR channel. Never put TMDB,
 session, encryption, or bootstrap secrets in the answers file or in Git.
 
 ### Local container quick start
@@ -119,7 +119,7 @@ session, encryption, or bootstrap secrets in the answers file or in Git.
 From a repository checkout:
 
 ```powershell
-docker build --tag penczreq:0.5.2 .
+docker build --tag penczreq:0.6.0 .
 Copy-Item .env.container.example .env.container
 .\tools\generate-container-secrets.ps1
 ```
@@ -127,7 +127,7 @@ Copy-Item .env.container.example .env.container
 Copy the three generated values into the private `.env.container` file. Also
 set:
 
-- `PENCZREQ_IMAGE=penczreq:0.5.2`;
+- `PENCZREQ_IMAGE=penczreq:0.6.0`;
 - Public and Control base URLs, bind addresses, ports, and allowed hosts;
 - a private `CONTROL_ALLOWED_NETWORKS` allowlist;
 - strong temporary `PUBLIC_ADMIN_BOOTSTRAP_PASSWORD` and
@@ -213,14 +213,7 @@ Control creates and verifies a transactionally consistent pair of the Public
 and Control SQLite databases. Restore both databases from the same backup set
 after changes involving accounts, configuration, or security state.
 
-The TrueNAS upgrade workflow validates both databases, creates paired backups
-and a recursive ZFS snapshot, records rollback metadata, and preserves existing
-secrets. An image-only update is appropriate only while Compose, ports, mounts,
-secrets, proxy behavior, and database contracts remain compatible.
-
-Read the [update and rollback model](docs/UPDATE.md) before upgrading. Keep the
-previous numbered image as the rollback anchor; do not treat the moving
-`:stable` tag as one.
+Production follows `:stable`. Permanent isolated UAT follows `:uat`. Both use TrueNAS Apps → Update. Control protects the database pair before a new build writes and runs compatible migrations. See the [update, legacy handover and recovery procedure](docs/UPDATE.md).
 
 ## Documentation
 
@@ -228,6 +221,7 @@ previous numbered image as the rollback anchor; do not treat the moving
 - [Polska instrukcja użytkownika i administratora](docs/INSTRUKCJA-PL.md)
 - [TrueNAS installation guide](deploy/truenas/INSTALL.md)
 - [Update and rollback model](docs/UPDATE.md)
+- [0.6.0 candidate changelog](docs/RELEASE-NOTES-0.6.0.md)
 - [0.5.2 release notes](docs/RELEASE-NOTES-0.5.2.md)
 
 ## Contributing

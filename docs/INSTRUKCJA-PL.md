@@ -1,4 +1,4 @@
-# penczREQ 0.5.2 — instrukcja użytkownika i administratora
+# penczREQ 0.6.0 — instrukcja użytkownika i administratora
 
 [Polski](INSTRUKCJA-PL.md) | [English](INSTRUKCJA-EN.md)
 
@@ -139,9 +139,10 @@ nadal nie został empirycznie zweryfikowany dla penczREQ.
 Instalacja i Web Push wymagają bezpiecznego kontekstu HTTPS, poza wyjątkiem
 `localhost`. Zwykły HTTP w LAN nadal obsługuje aplikację, lecz nie gwarantuje
 PWA/Push na innym urządzeniu. PWA pozostaje klientem sieciowym: nie cache'uje
-prywatnych widoków, API, plakatów ani danych konta do pracy offline. Aktualizacja
-service workera wymaga kontrolowanego odświeżenia zaakceptowanego przez
-użytkownika. penczREQ nie używa TWA, osobnego APK ani wrappera.
+prywatnych widoków, API, plakatów ani danych konta do pracy offline. Baner porównuje build wyświetlonej strony z buildem serwera. „Później”
+odkłada dany build również w innych kartach tego samego profilu. „Odśwież”
+wczytuje bieżący interfejs w otwartych kartach ze starszym buildem. Zwykłe
+odświeżenie strony również kończy komunikat. Worker odpowiada za Web Push. penczREQ nie używa TWA, osobnego APK ani wrappera.
 
 Źródła wsparcia platform: [WebKit — Web Push dla aplikacji ekranu początkowego
 iOS/iPadOS 16.4+](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
@@ -161,23 +162,18 @@ maskowane w dzienniku.
 
 ## TrueNAS, aktualizacja i rollback
 
-Fresh install jest podstawową ścieżką dla nowych użytkowników wersji 0.5.2.
+Fresh install jest podstawową ścieżką dla nowych użytkowników wersji 0.6.0.
 Konfigurator TrueNAS działa domyślnie jako dry-run; mutacje wymagają jawnego
 `--execute` uruchomionego na NAS-ie oraz zatwierdzenia konkretnej zmiany przez
 operatora. Walidator technicznie dopuszcza gałąź TrueNAS SCALE 25.10.x, natomiast
 TrueNAS SCALE 25.10.6 jest zweryfikowanym empirycznie targetem.
 
 Upgrade `0.4.3 -> 0.5.2` pozostaje ścieżką migracji istniejącej instalacji
-legacy. Nie jest wymagany dla nowego użytkownika rozpoczynającego od 0.5.2.
+legacy. Nie jest wymagany dla nowego użytkownika rozpoczynającego od 0.6.0.
 Szczegółowa instrukcja jest w
 [`../deploy/truenas/INSTALL.md`](../deploy/truenas/INSTALL.md).
 
-Prosta aktualizacja obrazu jest dopuszczalna tylko bez zmian Compose, portów,
-mountów, sekretów i kontraktu baz. Zmiana któregokolwiek z tych elementów wymaga
-wersjonowanego migratora, kontroli obu baz, ich spójnej kopii, snapshotu ZFS i
-zapisanego planu rollbacku. Numerowany tag obrazu jest kotwicą rollbacku;
-`:stable` wskazuje ostatnie zatwierdzone wydanie. Szczegóły opisuje
-[`UPDATE.md`](UPDATE.md).
+Wybierz aplikację i **Update**. Control zabezpiecza obie bazy przed zapisem nowego buildu i wykonuje zgodne migracje przy starcie. Produkcja śledzi `:stable`, a odseparowana instancja testowa `:uat`. [Przekazanie z 0.5.2 i odzyskiwanie](UPDATE.md).
 
 ## Testy i diagnostyka
 

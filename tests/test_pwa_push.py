@@ -12,6 +12,7 @@ from request_app.database import Database, utc_now
 from request_app.pwa import manifest_document
 from request_app.push import MAX_SUBSCRIPTIONS_PER_USER, PushService, validate_subscription
 from request_app.repository import Repository, RepositoryError
+from request_app.tmdb import MediaDetails
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +63,7 @@ def test_manifest_service_worker_and_favicon_are_wired():
     assert "caches.open(" not in worker
     assert 'pl: "Masz nowe powiadomienie."' in worker
     assert "defaultNotification(payload?.language)" in worker
-    assert 'icon: "/static/icons/pwa-192.png"' in worker
+    assert '"/static/icons/pwa-192.png"' in worker
     assert 'badge: "/static/icons/notification-badge-96.png"' in worker
     assert 'badge: "/static/icons/badge-96.png"' not in worker
     assert "Notification.requestPermission()" in pwa
@@ -77,13 +78,13 @@ def test_manifest_service_worker_and_favicon_are_wired():
     assert "registration.update().catch" in pwa
     assert "WORKER_UPDATE_INTERVAL_MS" in pwa
     assert 'navigator.serviceWorker?.addEventListener("controllerchange"' in pwa
-    assert 'registration.waiting.postMessage({ type: "ACTIVATE_UPDATE" })' in pwa
+    assert 'workerRegistration.waiting.postMessage({ type: "ACTIVATE_UPDATE" })' in pwa
     assert "window.__penczreqPwaInitialized" in pwa
     assert "if (updateReloadStarted) return" in pwa
     assert "@media (max-width: 600px)" in css
     assert ".pwa-update-banner > div { display: grid; grid-template-columns: 1fr 1fr; }" in css
     assert '@app.get("/manifest.webmanifest"' in public_server
-    assert "manifest_document(request.state.language)" in public_server
+    assert "manifest_document(request.state.language, settings.deployment)" in public_server
 
 
 @pytest.mark.parametrize(
@@ -476,3 +477,90 @@ def test_push_endpoint_can_move_between_accounts_without_replaying_history(tmp_p
     payloads = []
     assert service.deliver_pending(sender=lambda _item, payload: payloads.append(payload)) == 1
     assert json.loads(payloads[0])["title"] == "Nowe"
+
+def test_uat_manifest_and_icons_are_distinct_on_the_same_build():
+    for language in ("pl", "en"):
+        normal = manifest_document(language)
+        test = manifest_document(language, "uat")
+        assert test["name"] == test["short_name"] == "penczREQ UAT"
+        assert normal["id"] == "/" and test["id"] == "/penczreq-uat"
+        assert test["scope"] == test["start_url"] == "/"
+        for icon in test["icons"]:
+            assert icon["src"].startswith("/static/icons/uat-")
+            size = int(icon["sizes"].split("x")[0])
+            data = (ROOT / "request_app" / icon["src"].lstrip("/")).read_bytes()
+            assert struct.unpack(">II", data[16:24]) == (size, size)
+
+
+def test_uat_push_restricts_delivery_to_one_paired_device(tmp_path, monkeypatch):
+    db, user, normal = make_service(tmp_path)
+    other = Repository(db).create_user("other-device", "AnotherTestPassword99")
+    endpoint = "https://fcm.googleapis.com/fcm/send/"
+    normal.save_subscription(other["id"], endpoint + "unrelated", P256DH, AUTH)
+    normal.create_test_notification(other["id"])
+    monkeypatch.setenv("UAT_PUSH_USERNAME", user["username"])
+    service = PushService(db, tmp_path / ".vapid-uat-private.pem", normal.subject, deployment="uat")
+    service.initialize()
+    assert service.public_key != normal.public_key
+    with pytest.raises(RepositoryError):
+        service.save_subscription(other["id"], endpoint + "wrong-account", P256DH, AUTH)
+    paired = service.save_subscription(user["id"], endpoint + "paired", P256DH, AUTH)
+    assert service.save_subscription(user["id"], endpoint + "paired", P256DH, AUTH) == paired
+    with pytest.raises(RepositoryError):
+        service.save_subscription(user["id"], endpoint + "second", P256DH, AUTH)
+    _create_notification(db, user["id"], title="ordinary event")
+    service.create_test_notification(user["id"])
+    calls = []
+    def capture(row, payload):
+        calls.append((row["subscription_id"], json.loads(payload)["uat"]))
+    monkeypatch.setenv("WEB_PUSH_DELIVERY", "enabled")
+    assert service.deliver_pending(sender=capture) == 0
+    monkeypatch.setenv("WEB_PUSH_DELIVERY", "uat-test")
+    assert normal.deliver_pending(sender=capture) == 0
+    assert service.deliver_pending(sender=capture) == 1
+    assert service.deliver_pending(sender=capture) == 0 and calls == [(paired, True)]
+    normal.save_subscription(user["id"], endpoint + "preexisting-second", P256DH, AUTH)
+    service.create_test_notification(user["id"])
+    assert service.deliver_pending(sender=capture) == 0
+
+
+def test_uat_request_status_and_completion_reach_webpush_once(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    db, author, existing = make_service(tmp_path)
+    repo = Repository(db)
+    repo.enforce_roles("admin", "TestAdminPassword123")
+    admin = repo.user_by_username("admin")
+    other = repo.create_user("reader", "AnotherTestPassword99")
+    endpoint = "https://fcm.googleapis.com/fcm/send/paired"
+    existing.save_subscription(other["id"], endpoint + "-other", P256DH, AUTH)
+    monkeypatch.setenv("UAT_PUSH_USERNAME", author["username"])
+    monkeypatch.setenv("WEB_PUSH_DELIVERY", "uat-test")
+    service = PushService(db, tmp_path / ".vapid-uat-private.pem", existing.subject, deployment="uat")
+    service.initialize()
+    service.save_subscription(author["id"], endpoint, P256DH, AUTH)
+    media = MediaDetails(
+        tmdb_id=42, media_type="movie", season_number=None, imdb_id=None,
+        title_pl="Film UAT", title_en="UAT movie", title_original="UAT movie",
+        release_year=2020, release_date="2020-01-01", original_language="en", poster_remote_path=None,
+    )
+    request_id, _, _ = repo.create_request(media, None, author["id"])
+    repo.toggle_like(request_id, other["id"])
+    repo.set_status(request_id, "in_progress")
+    repo.complete_request(request_id, admin["id"])
+
+    transport = Mock()
+    monkeypatch.setattr("request_app.push.webpush", transport)
+    assert service.deliver_pending() == 2
+    assert service.deliver_pending() == 0
+    assert transport.call_count == 2
+    with db.connect() as conn:
+        for call, event in zip(transport.call_args_list, ("request.status_changed", "request.completed"), strict=True):
+            args = call.kwargs
+            assert args["subscription_info"] == {"endpoint": endpoint, "keys": {"p256dh": P256DH, "auth": AUTH}}
+            assert args["vapid_private_key"] == str(service.private_key_path)
+            payload = json.loads(args["data"])
+            assert payload["uat"] and "UAT movie" in payload["body"]
+            row = conn.execute("SELECT event_key, user_id FROM notifications WHERE id=?",
+                               (payload["notification_id"],)).fetchone()
+            assert tuple(row) == (event, author["id"])

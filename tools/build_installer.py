@@ -7,6 +7,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import json
 import re
 import tarfile
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = ROOT / "deploy" / "truenas"
 FILES = (
     "installer.py",
+    "sqlite_snapshot.py",
     "install.sh",
     "compose.yaml.example",
     "answers.example.json",
@@ -33,6 +35,23 @@ def project_version() -> str:
 
 
 VERSION = project_version()
+
+
+def update_policy() -> dict:
+    policy = json.loads((SOURCE_ROOT / "update-policy.json").read_text(encoding="utf-8"))
+    baseline = policy["channel_baseline"]
+    if policy["version"] != VERSION or not re.fullmatch(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}", baseline):
+        raise ValueError("Review the TrueNAS update policy for this release")
+    if tuple(map(int, baseline.split("."))) > tuple(map(int, VERSION.split("."))):
+        raise ValueError("Update channel baseline exceeds the release version")
+    changes = policy["database_schema_changes"]
+    if not isinstance(changes, list) or not all(isinstance(item, str) and item for item in changes):
+        raise ValueError("Invalid database schema change list")
+    if policy.get("update_mode") not in ("automatic", "manual"):
+        raise ValueError("Review automatic migration compatibility")
+    if policy["update_mode"] == "automatic" and baseline != "0.5.2":
+        raise ValueError("Automatic releases must support the oldest stable installation")
+    return policy
 
 
 @dataclass(frozen=True)
@@ -68,6 +87,8 @@ class ReleaseIdentity:
     @property
     def stable_image(self) -> str:
         owner = self.github_repository.split("/")[0].lower()
+        if update_policy()["update_mode"] == "manual":
+            return self.versioned_image
         return f"ghcr.io/{owner}/penczreq:stable"
 
 
