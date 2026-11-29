@@ -143,6 +143,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--accent); box-sha
   box-shadow: 0 8px 30px rgba(0, 0, 0, .12);
 }
 .poster { width: 104px; height: 156px; align-self: stretch; object-fit: cover; background: var(--surface-3); }
+.poster-empty, .search-poster-empty { white-space: pre-line; }
 .poster-empty { display: grid; place-items: center; color: #6f7a8a; text-align: center; font-size: 11px; background: linear-gradient(145deg, #242c3a, #141a23); }
 .card-content { min-width: 0; display: grid; padding: 16px 17px 13px; }
 .card-heading { min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }

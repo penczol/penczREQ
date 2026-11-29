@@ -94,3 +94,13 @@ def test_action_markup_keeps_participation_separate_from_state_changes():
     assert 'class="request-state-actions"' in action_markup
     assert action_markup.index('class="external-actions"') < action_markup.index('class="participation-actions"')
     assert action_markup.index('class="participation-actions"') < action_markup.index('class="request-state-actions"')
+
+
+def test_missing_poster_labels_are_escaped_multiline_text_in_both_views():
+    script = (ROOT / "request_app/static/app.js").read_text(encoding="utf-8")
+    css = (ROOT / "request_app/static/app.css").read_text(encoding="utf-8")
+    label = r'${escapeHtml(tr("Brak\nokładki"))}'
+    assert f"<span>{label}</span>" in script
+    assert f'<div class="search-poster-empty">{label}</div>' in script
+    assert 'aria-label="${escapeHtml(tr("Brak okładki"))}"' in script
+    assert ".poster-empty, .search-poster-empty { white-space: pre-line; }" in css

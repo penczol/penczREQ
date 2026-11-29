@@ -100,7 +100,7 @@
     const alt = escapeHtml(tr("Okładka: {title}", { title: primaryTitle(item) }));
     return item.poster_path
       ? `<img class="poster" src="/posters/${encodeURIComponent(item.poster_path)}" alt="${alt}" loading="lazy">`
-      : `<div class="poster poster-empty" aria-label="${tr("Brak okładki")}"><span>${tr("Brak\nokładki").replace("\n", "<br>")}</span></div>`;
+      : `<div class="poster poster-empty" aria-label="${escapeHtml(tr("Brak okładki"))}"><span>${escapeHtml(tr("Brak\nokładki"))}</span></div>`;
   }
 
   function statusMarkup(item) {
@@ -498,7 +498,7 @@
   }
 
   function searchResultMarkup(item) {
-    const poster = item.poster_url ? `<img src="${escapeHtml(item.poster_url)}" alt="" loading="lazy">` : `<div class="search-poster-empty">${tr("Brak\nokładki").replace("\n", "<br>")}</div>`;
+    const poster = item.poster_url ? `<img src="${escapeHtml(item.poster_url)}" alt="" loading="lazy">` : `<div class="search-poster-empty">${escapeHtml(tr("Brak\nokładki"))}</div>`;
     const label = item.media_type === "movie" ? tr("Film") : tr("Serial");
     const title = primaryTitle(item);
     const secondary = secondaryTitle(item);
