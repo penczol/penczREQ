@@ -162,18 +162,9 @@ keys are redacted in the audit trail.
 
 ## TrueNAS, update and rollback
 
-Fresh install is the primary route for new 0.6.0 users. The TrueNAS configurator
-is dry-run by default; mutations require explicit `--execute` on the NAS and
-operator approval for that concrete change. The validator technically accepts
-the TrueNAS SCALE 25.10.x branch, while TrueNAS SCALE 25.10.6 is the empirically
-validated target.
+Start with the [TrueNAS Quick Start](../README.md#quick-start-for-truenas-scale). Download the verified installer, edit the example answers and review the dry-run before executing. Production uses the published `ghcr.io/penczol/penczreq:stable` image. The 0.5.2 RC migration to 0.6.0 passed acceptance on TrueNAS SCALE 25.10.7.
 
-Upgrade `0.4.3 -> 0.5.2` remains the migration path for an existing legacy
-installation. It is not required for a new user starting with 0.6.0. The
-detailed guide is in
-[`../deploy/truenas/INSTALL.md`](../deploy/truenas/INSTALL.md).
-
-Select the app and **Update**. Control backs up both databases before a new build writes and runs compatible migrations at startup. Production tracks `:stable`. The isolated test app tracks `:uat`. See the [legacy handover and recovery guide](UPDATE.md).
+For later updates, select **TrueNAS Apps → penczREQ → Update**. Control verifies a paired backup and runs compatible schema migrations before admitting writers. A local legacy image requires a one-time stopped handover. The optional `:uat` environment uses a separate origin, datasets and secrets. Test Web Push can be paired to one account and device. See the [installation guide](../deploy/truenas/INSTALL.md) and [update and recovery procedure](UPDATE.md).
 
 ## Tests and diagnostics
 

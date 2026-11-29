@@ -162,18 +162,9 @@ maskowane w dzienniku.
 
 ## TrueNAS, aktualizacja i rollback
 
-Fresh install jest podstawową ścieżką dla nowych użytkowników wersji 0.6.0.
-Konfigurator TrueNAS działa domyślnie jako dry-run; mutacje wymagają jawnego
-`--execute` uruchomionego na NAS-ie oraz zatwierdzenia konkretnej zmiany przez
-operatora. Walidator technicznie dopuszcza gałąź TrueNAS SCALE 25.10.x, natomiast
-TrueNAS SCALE 25.10.6 jest zweryfikowanym empirycznie targetem.
+Zacznij od [Quick Start dla TrueNAS](../README.md#quick-start-for-truenas-scale). Pobierz instalator, sprawdź sumę, dostosuj plik odpowiedzi i przejrzyj dry-run przed instalacją. Produkcja korzysta z opublikowanego obrazu `ghcr.io/penczol/penczreq:stable`. Migracja z 0.5.2 RC do 0.6.0 przeszła odbiór na TrueNAS SCALE 25.10.7.
 
-Upgrade `0.4.3 -> 0.5.2` pozostaje ścieżką migracji istniejącej instalacji
-legacy. Nie jest wymagany dla nowego użytkownika rozpoczynającego od 0.6.0.
-Szczegółowa instrukcja jest w
-[`../deploy/truenas/INSTALL.md`](../deploy/truenas/INSTALL.md).
-
-Wybierz aplikację i **Update**. Control zabezpiecza obie bazy przed zapisem nowego buildu i wykonuje zgodne migracje przy starcie. Produkcja śledzi `:stable`, a odseparowana instancja testowa `:uat`. [Przekazanie z 0.5.2 i odzyskiwanie](UPDATE.md).
+Kolejne aktualizacje wykonuj przez **TrueNAS Apps → penczREQ → Update**. Control weryfikuje parę kopii i wykonuje zgodne migracje przed dopuszczeniem zapisów. Pierwsze przejście z lokalnego obrazu legacy wymaga zatrzymania zapisów i przekazania baz. Opcjonalny UAT na `:uat` ma własny adres HTTPS, datasety i sekrety. Powiadomienia testowe można ograniczyć do jednego konta i sparowanego urządzenia. Zobacz [instrukcję instalacji](../deploy/truenas/INSTALL.md) i [procedurę aktualizacji i odzyskiwania](UPDATE.md).
 
 ## Testy i diagnostyka
 
