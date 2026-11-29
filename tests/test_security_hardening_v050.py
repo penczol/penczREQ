@@ -65,6 +65,22 @@ else:
     session_cookie = target.settings.control_cookie_name
 
 with client:
+    for language in ("en", "pl"):
+        for requested, expected in [
+            ("/", "/"), ("/login", "/login"), ("/force-password", "/force-password"),
+            ("/api/requests", "/"), ("https://example.invalid", "/"),
+            ("//example.invalid", "/"), ("/%2Fexample.invalid", "/"),
+            ("/login?unused=1", "/"), ("/login#section", "/"),
+            ("/" + chr(92) + "example.invalid", "/"), ("/login" + chr(10), "/"),
+        ]:
+            switched = client.post("/language", data={"language": language, "next": requested})
+            assert switched.status_code == 303 and switched.headers["location"] == expected
+            cookie = switched.headers["set-cookie"]
+            assert client.cookies[target.LANGUAGE_COOKIE] == language
+            assert "HttpOnly" in cookie and "Path=/" in cookie
+            assert ("SameSite=lax" if component == "public" else "SameSite=strict") in cookie
+    invalid = client.post("/language", data={"language": "unsupported", "next": "/login"})
+    assert invalid.status_code == 422 and "set-cookie" not in invalid.headers
     page = client.get("/login")
     matched = re.search(
         r'name="login_csrf_token" value="([^"]+)"',

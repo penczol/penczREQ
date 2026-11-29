@@ -614,7 +614,11 @@ _POLISH_MARKERS = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(?:jest|
 
 def normalize_language(value: Any, default: Language = DEFAULT_LANGUAGE) -> Language:
     candidate = str(value or "").lower().strip()
-    return candidate if candidate in SUPPORTED_LANGUAGES else default  # type: ignore[return-value]
+    if candidate == "pl":
+        return "pl"
+    if candidate == "en":
+        return "en"
+    return "pl" if default == "pl" else "en"
 
 
 def translate(source: str, language: Any, **values: Any) -> str:

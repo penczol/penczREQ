@@ -30,6 +30,15 @@ CONTROL_CSP = (
 LOGIN_CSRF_MAX_AGE_SECONDS = 600
 
 
+def language_return_path(next_path: str) -> str:
+    """Return one of the pages that renders the language switcher."""
+    if next_path == "/login":
+        return "/login"
+    if next_path == "/force-password":
+        return "/force-password"
+    return "/"
+
+
 def new_login_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
