@@ -4,32 +4,23 @@ This document defines the release-to-update contract for penczREQ 0.6.0.
 Production deployment is never automatic and requires explicit operator
 approval for the concrete operation.
 
-Fresh install is the primary route for new users because 0.5.2 was the
-first public release. Upgrade `0.4.3 -> 0.5.2` is retained as the legacy
-migration path and as the reference versioned-migrator contract; 0.4.3, 0.5.0
-and 0.5.1 were not public releases.
-
 ## TrueNAS target and API contract
 
-The installer consumes the TrueNAS 25.10 API namespace and its technical
-preflight currently accepts the TrueNAS SCALE 25.10.x branch. The empirically
-validated installer target is **TrueNAS SCALE 25.10.6**. Fresh install, private
-upgrade, rollback and the ZFS dataset contract passed for the 0.5.2 candidate.
-The Custom App image-update and data-recovery tests also passed on **25.10.7**.
+Use the [official installer](../README.md#quick-start-for-truenas-scale) for a new installation. It accepts TrueNAS SCALE 25.10.x. On 25.10.7, validation covered a fresh install, an isolated upgrade from 0.5.2, paired recovery, and the native Apps update operation. The production handover from a local 0.5.2 RC to the published 0.6.0 stable image passed acceptance on 25.10.7. The earlier 0.5.2 installer was validated on TrueNAS SCALE 25.10.6.
 
 ## Image tags and promotion
 
 Every approved release produces an immutable version tag:
 
 ```text
-ghcr.io/<owner>/penczreq:0.6.0
+ghcr.io/penczol/penczreq:0.6.0
 ```
 
 After that exact image passes tests, hardened-image inspection, SBOM generation
 and vulnerability gates, the release workflow may promote it to:
 
 ```text
-ghcr.io/<owner>/penczreq:stable
+ghcr.io/penczol/penczreq:stable
 ```
 
 The numbered tag is the rollback anchor. Record its registry digest as well. The `stable` channel
@@ -92,15 +83,14 @@ establish the provenance of files supplied for manual recovery.
 Debian fixes and compare a fresh image scan with the reviewed pairs. Install
 available fixes and retire resolved exceptions. A new or returning pair, a
 fixable HIGH/CRITICAL finding or increased severity blocks promotion. The
-operator must separately approve any expansion. This UAT decision grants
-no production release approval.
+operator must separately approve any expansion. The maintainer separately approved publication of the verified 0.6.0 digest under these conditions.
 
 ## Production and permanent UAT
 
 Production follows `:stable`. The permanent test installation follows `:uat`.
 Each Custom App registers both services against its own tag and uses Apps → Update.
 Give UAT independent datasets, env, secrets, ports and synthetic accounts.
-Set `WEB_PUSH_DELIVERY=disabled` in its Public service. Development stays on
+Keep `WEB_PUSH_DELIVERY=disabled` on Public unless testing the paired UAT phone as described below. Development stays on
 the workstation. UAT runs the published image and its own persistent test data.
 
 Before enrolling a persistent UAT under an SMB share, verify the share path,
@@ -142,9 +132,9 @@ both datasets, the private journal, matching env, keys and previous image.
 or external writer sharing its data. Verify STOPPED and take a paired backup
 and recursive snapshot. While stopped create an empty .legacy-writers-stopped
 file in the host directory mounted as /control-data. Update the registered
-image, then start both services. Keep the old processes stopped throughout
+image for both services to `ghcr.io/penczol/penczreq:stable` and remove any local `pull_policy: never`. Preserve the registered Compose, previous image (including a loadable Docker archive for a local RC), both private env files, VAPID keys and ACLs. Exclude SMB and file-manager writes on the affected paths throughout the handover. Start Control first and let Public wait for readiness. Keep the old processes stopped throughout
 handover and any interrupted retries. They cannot observe the new lock.
-Subsequent enrolled builds require no marker.
+Verify both healthchecks, database integrity, account and request continuity and the registered image digest before reopening traffic. Subsequent enrolled builds require no marker.
 
 **Interruption.** If backup fails, both original stores remain unchanged.
 Free space and restart the same build. During applying or restoring, Control
@@ -270,7 +260,7 @@ Before a production update:
 1. identify the current app version, Compose and image digest;
    for a migration, quiesce both services before backing up the live pair
    and taking the snapshot so writes cannot fall between recovery points;
-2. run SQLite `quick_check` and `foreign_key_check` on both databases;
+2. run SQLite `quick_check` and `foreign_key_check` on private copies of both databases from a read-only snapshot, following the [SQLite diagnostics procedure](DIAGNOSTYKA-SQLITE.md);
 3. create a transactionally consistent backup pair and verify it;
 4. create a recursive ZFS snapshot for the application root dataset;
 5. retain the previous registered YAML and image digest alongside the
@@ -280,7 +270,7 @@ Before a production update:
 
 ## Rollback
 
-Stop after any failed health or integrity check. Rollback restores one coherent
+Keep traffic closed after any failed health or integrity check. After user writes resume, restoring an earlier data point requires a separate decision about those writes. Rollback restores one coherent
 application state:
 
 1. stop the Custom App;
@@ -322,8 +312,7 @@ rollback.
 
 ## External validation and release gates
 
-The following still require empirical execution or an explicit controlled
-release/production step:
+For each future release, record the following evidence:
 
 - approval and verification of each new public GitHub/GHCR release;
 - production enrollment, snapshots and migration for the specific installation;

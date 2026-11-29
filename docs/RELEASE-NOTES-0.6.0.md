@@ -1,6 +1,6 @@
 # penczREQ 0.6.0
 
-Integration candidate following public release 0.5.2. Production publication requires a separate maintainer decision.
+[Official release v0.6.0](https://github.com/penczol/penczREQ/releases/tag/v0.6.0). At publication, the numbered GHCR image and `stable` resolved to `sha256:66ffe97f2bb3481391beb9b1feeda207b30746ac4f286e4dd5b062c4cfebfe3a`. The production migration from 0.5.2 RC and subsequent acceptance checks passed on TrueNAS SCALE 25.10.7.
 
 ## Public and Control
 
@@ -22,4 +22,4 @@ Integration candidate following public release 0.5.2. Production publication req
 
 - Updated the locked Python environment, including aiohttp 3.14.5, multidict 6.9.1, certifi 2026.11.20 and urllib3 2.8.0. Debian security updates are applied during the image build.
 - Updated pinned setup-python, setup-node, artifact transfer and SBOM actions. CI checks deterministic installer artifacts, runtime behavior, dependency audit and the container vulnerability policy.
-- UAT publication transfers the verified image by checksum and verifies its registry digest. The [image risk register](../security/trivy-image-baseline.json) applies to CI and UAT. Reassess the exceptions before production publication and by 1 December 2026. New, fixable or escalated findings block promotion.
+- UAT publication transfers the verified image by checksum and verifies its registry digest. The [image risk register](../security/trivy-image-baseline.json) covered 53 conditionally accepted CVE/package pairs at publication. Reassess before the next release and by 1 December 2026. New, fixable or escalated findings block promotion.

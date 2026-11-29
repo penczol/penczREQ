@@ -9,38 +9,82 @@ acquisition remains a manual operator decision: penczREQ does not download
 content, inspect a media library, or connect to Jellyfin, Plex, Sonarr, or
 Radarr APIs.
 
+## Quick Start for TrueNAS SCALE
+
+1. Open a shell on the NAS. Download the [official 0.6.0 installer](https://github.com/penczol/penczREQ/releases/tag/v0.6.0) and verify its checksum before extracting it.
+
+   ```sh
+   umask 077
+   work=$(mktemp -d) && cd "$work" &&
+   base=https://github.com/penczol/penczREQ/releases/download/v0.6.0 &&
+   pkg=penczreq-installer-0.6.0.tar.gz &&
+   curl -fLO "$base/$pkg" && curl -fLO "$base/$pkg.sha256" &&
+   sha256sum --check "$pkg.sha256" && tar -xzf "$pkg" &&
+   cd penczreq-installer-0.6.0 && cp answers.example.json answers.local.json
+   ```
+
+2. Edit `answers.local.json` in that directory. Set the dataset, NAS address, unused ports, base URLs, private Control network and Web Push contact for your installation. Keep credentials out of this file. The [example answers](docs/examples/truenas-fresh.json) use documentation addresses. Preview the generated configuration.
+
+   ```sh
+   ./install.sh --dry-run --answers ./answers.local.json --output-dir ./preview
+   ```
+
+3. Review the preview, then install from the same directory. The installer pulls the published image, prepares datasets and permissions, and writes separate private environment files.
+
+   ```sh
+   sudo ./install.sh --execute --answers ./answers.local.json
+   ```
+
+4. Open the private **Control** portal in TrueNAS Apps. Read `bootstrap-credentials.txt` privately from the application dataset, sign in to Control and Public with their respective initial accounts, and change both passwords. In Control, save your TMDB API Read Access Token under **Configuration → TMDB**. Follow the [installer guide](deploy/truenas/INSTALL.md) to remove bootstrap credentials.
+5. For later compatible updates, select **Apps → penczREQ → Update** when TrueNAS offers an update. Both services follow `ghcr.io/penczol/penczreq:stable`. For the first move from a local 0.5.2 image, use the [legacy handover procedure](docs/UPDATE.md#automatic-migrations-and-recovery).
+
+<details>
+<summary>What to check in the generated Compose YAML</summary>
+
+The installer applies the same runtime settings to Public and Control. This excerpt shows part of the shared block.
+
+```yaml
+x-runtime: &runtime
+  image: ghcr.io/penczol/penczreq:stable
+  restart: unless-stopped
+  user: "568:568"
+  read_only: true
+  init: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+```
+
+The [complete generated YAML](docs/examples/truenas-compose.yaml) also shows the healthchecks, startup order, private env files, host bindings and dataset mounts. Use the installer to provision those prerequisites.
+
+</details>
+
 ## Screenshots
+
+### Desktop UI
 
 <table>
   <tr>
-    <td width="50%">
-      <strong>Public home</strong><br>
-      <img src="docs/screenshots/public-home.png" alt="penczREQ Public request list">
-    </td>
-    <td width="50%">
-      <strong>TMDB search</strong><br>
-      <img src="docs/screenshots/public-search.png" alt="TMDB movie and TV search in penczREQ">
-    </td>
+    <td width="50%" align="center"><strong>Public home</strong><br><img src="docs/screenshots/public-home.png" alt="Public home" width="712"></td>
+    <td width="50%" align="center"><strong>TMDB search</strong><br><img src="docs/screenshots/public-search.png" alt="TMDB search" width="712"></td>
   </tr>
   <tr>
-    <td width="50%">
-      <strong>Administrator workflow</strong><br>
-      <img src="docs/screenshots/public-admin-requests.png" alt="Administrator request workflow">
-    </td>
-    <td width="50%">
-      <strong>Control</strong><br>
-      <img src="docs/screenshots/control-overview.png" alt="penczREQ Control security overview">
-    </td>
+    <td width="50%" align="center"><strong>Administrator workflow</strong><br><img src="docs/screenshots/public-admin-requests.png" alt="Administrator workflow" width="712"></td>
+    <td width="50%" align="center"><strong>Control security overview</strong><br><img src="docs/screenshots/control-overview.png" alt="Control security overview" width="712"></td>
   </tr>
   <tr>
-    <td width="50%">
-      <strong>Completed requests</strong><br>
-      <img src="docs/screenshots/public-request-details.png" alt="Completed request details">
-    </td>
-    <td width="50%" align="center">
-      <strong>Responsive mobile UI</strong><br>
-      <img src="docs/screenshots/mobile-public.png" alt="penczREQ Public on a mobile screen" width="375">
-    </td>
+    <td width="50%" align="center"><strong>Completed requests</strong><br><img src="docs/screenshots/public-request-details.png" alt="Completed requests" width="712"></td>
+    <td width="50%" align="center"><strong>Account and notification preferences</strong><br><img src="docs/screenshots/public-account.png" alt="Account and notification preferences" width="712"></td>
+  </tr>
+</table>
+
+### Mobile UI
+
+<table>
+  <tr>
+    <td width="50%" align="center"><strong>Request list</strong><br><img src="docs/screenshots/mobile-public.png" alt="Request list" width="375"></td>
+    <td width="50%" align="center"><strong>Notification inbox</strong><br><img src="docs/screenshots/mobile-notifications.png" alt="Notification inbox" width="375"></td>
   </tr>
 </table>
 
@@ -68,21 +112,16 @@ Radarr APIs.
 penczREQ complements a Jellyfin or Plex setup without taking control of the
 media server. Users submit and follow requests; an administrator decides how
 and when each title is fulfilled. There is no media-server, downloader, or
-automation API integration in version 0.5.2.
+automation API integration in version 0.6.0.
 
-The documented deployment path is TrueNAS SCALE. The installer targets the
-TrueNAS SCALE 25.10.x API contract, and version 0.5.2 has been validated on
-TrueNAS SCALE 25.10.6. The application itself runs as two Python services in
-containers and is not conceptually limited to TrueNAS, but other operating
-systems do not yet have an officially supported installer.
+The production migration from 0.5.2 RC to 0.6.0 and acceptance checks passed on TrueNAS SCALE 25.10.7. The previous 0.5.2 installer was validated on TrueNAS SCALE 25.10.6.
 
 ## Requirements
 
 For the documented production deployment:
 
-- TrueNAS SCALE 25.10.x, with 25.10.6 as the validated target;
-- a versioned penczREQ container image, either from GHCR after publication or
-  imported into the local image store;
+- TrueNAS SCALE 25.10.x, with 25.10.7 validated for 0.6.0;
+- access to the published GHCR image (or a verified offline image archive);
 - a parent ZFS dataset for application, Control, and backup data;
 - two available TCP ports, one each for Public and Control;
 - a [TMDB API Read Access Token](https://www.themoviedb.org/settings/api);
@@ -93,33 +132,12 @@ For the documented production deployment:
 For local source development, use Python 3.12. Node.js is required by the full
 JavaScript validation checks.
 
-## Installation
-
-### TrueNAS SCALE
-
-The TrueNAS installer is dry-run first. It supports a fresh 0.6.0 installation
-and the documented legacy upgrade path, generates separate secrets, validates
-Compose, and prepares the required datasets and portals. Start with the full
-[TrueNAS installation guide](deploy/truenas/INSTALL.md):
-
-```sh
-deploy/truenas/install.sh \
-  --dry-run \
-  --answers deploy/truenas/answers.example.json \
-  --output-dir /tmp/penczreq-preview
-```
-
-Review the generated, redacted preview before any `--execute` run. The
-`--local-image` option is for an image already present in the TrueNAS image
-store; normal TrueNAS installations can follow a compatible GHCR channel. Never put TMDB,
-session, encryption, or bootstrap secrets in the answers file or in Git.
-
-### Local container quick start
+## Local containers for development
 
 From a repository checkout:
 
 ```powershell
-docker build --tag penczreq:0.6.0 .
+docker pull ghcr.io/penczol/penczreq:stable
 Copy-Item .env.container.example .env.container
 .\tools\generate-container-secrets.ps1
 ```
@@ -127,7 +145,7 @@ Copy-Item .env.container.example .env.container
 Copy the three generated values into the private `.env.container` file. Also
 set:
 
-- `PENCZREQ_IMAGE=penczreq:0.6.0`;
+- `PENCZREQ_IMAGE=ghcr.io/penczol/penczreq:stable`;
 - Public and Control base URLs, bind addresses, ports, and allowed hosts;
 - a private `CONTROL_ALLOWED_NETWORKS` allowlist;
 - strong temporary `PUBLIC_ADMIN_BOOTSTRAP_PASSWORD` and
@@ -202,6 +220,8 @@ HTTPS is required except on localhost. Authenticated pages, API responses,
 posters, and account data are intentionally network-only and are not cached for
 offline use.
 
+A new build raises one update notification. Refreshing acknowledges the new build across tabs. A restart of the same build retains its identity. An optional UAT PWA has its own HTTPS origin, app identity, cookies and VAPID keys. Test pushes can be restricted to one paired device and account. See the [UAT configuration](docs/UPDATE.md#mobile-pwa-on-the-permanent-uat).
+
 If a browser does not offer installation or notifications, verify the HTTPS
 certificate and site URL first. VPN-based filters, ad blockers, DNS filters,
 and other content filters can interfere with browser installability checks;
@@ -213,7 +233,7 @@ Control creates and verifies a transactionally consistent pair of the Public
 and Control SQLite databases. Restore both databases from the same backup set
 after changes involving accounts, configuration, or security state.
 
-Production follows `:stable`. Permanent isolated UAT follows `:uat`. Both use TrueNAS Apps → Update. Control protects the database pair before a new build writes and runs compatible migrations. See the [update, legacy handover and recovery procedure](docs/UPDATE.md).
+Production follows `:stable`. An optional isolated UAT follows `:uat`. Both use TrueNAS Apps → Update. Control protects the database pair before a new build writes and runs compatible migrations. See the [update, legacy handover and recovery procedure](docs/UPDATE.md).
 
 ## Documentation
 
@@ -221,7 +241,7 @@ Production follows `:stable`. Permanent isolated UAT follows `:uat`. Both use Tr
 - [Polska instrukcja użytkownika i administratora](docs/INSTRUKCJA-PL.md)
 - [TrueNAS installation guide](deploy/truenas/INSTALL.md)
 - [Update and rollback model](docs/UPDATE.md)
-- [0.6.0 candidate changelog](docs/RELEASE-NOTES-0.6.0.md)
+- [0.6.0 release notes](docs/RELEASE-NOTES-0.6.0.md)
 - [0.5.2 release notes](docs/RELEASE-NOTES-0.5.2.md)
 
 ## Contributing

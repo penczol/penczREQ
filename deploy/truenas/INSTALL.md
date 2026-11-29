@@ -1,14 +1,8 @@
 # Instalacja penczREQ 0.6.0 na TrueNAS SCALE
 
-Ten dokument opisuje przygotowany instalator wydania `0.6.0`. Przykładowy
-właściciel obrazu `<owner>` pozostaje placeholderem do czasu skonfigurowania
-zatwierdzonego repozytorium obrazu. Produkcyjne wykonanie wymaga jawnej zgody
-operatora na konkretną operację, świeżych kopii, snapshotu i zaakceptowanego
-planu rollbacku.
+Oficjalny [instalator 0.6.0](https://github.com/penczol/penczREQ/releases/tag/v0.6.0) pobiera gotowy obraz `ghcr.io/penczol/penczreq:stable`. Nową instalację rozpocznij od podglądu konfiguracji. Na TrueNAS SCALE 25.10.7 sprawdzono świeżą instalację i odzyskiwanie w izolacji oraz przeprowadzono migrację produkcji z lokalnego 0.5.2 RC do 0.6.0. Testy odbiorcze produkcji zakończyły się pomyślnie.
 
-Fresh install jest podstawową ścieżką dla nowych użytkowników, ponieważ 0.5.2
-jest pierwszym publicznym wydaniem. Upgrade `0.4.3 -> 0.5.2` jest
-zachowaną ścieżką migracji istniejącej instalacji legacy.
+Przy przejściu z lokalnego RC zaplanuj okno serwisowe i wykonaj [procedurę przekazania obu baz](../../docs/UPDATE.md). Historyczną ścieżkę 0.4.3 → 0.5.2 opisano dalej.
 
 Instalator obsługuje:
 
@@ -51,16 +45,19 @@ muszą być prywatnymi/lokalnymi CIDR i nie mogą zawierać `/0`.
 
 ## Pobranie wersjonowanej paczki
 
-Po publikacji release jedna udokumentowana komenda pobierze paczkę i jej sumę,
-zweryfikuje SHA-256 przed rozpakowaniem, a następnie uruchomi domyślny dry-run:
+W powłoce NAS pobierz paczkę oraz opublikowaną sumę SHA-256 do nowego prywatnego katalogu.
 
 ```sh
-version=0.6.0; base="https://github.com/<owner>/penczREQ/releases/download/v${version}"; curl --fail --location --remote-name "${base}/penczreq-installer-${version}.tar.gz" --remote-name "${base}/penczreq-installer-${version}.tar.gz.sha256" && sha256sum --check "penczreq-installer-${version}.tar.gz.sha256" && tar --extract --gzip --file "penczreq-installer-${version}.tar.gz" && sudo "penczreq-installer-${version}/install.sh" --dry-run
+umask 077
+work=$(mktemp -d) && cd "$work" &&
+base=https://github.com/penczol/penczREQ/releases/download/v0.6.0 &&
+pkg=penczreq-installer-0.6.0.tar.gz &&
+curl -fLO "$base/$pkg" && curl -fLO "$base/$pkg.sha256" &&
+sha256sum --check "$pkg.sha256" && tar -xzf "$pkg" &&
+cd penczreq-installer-0.6.0 && cp answers.example.json answers.local.json
 ```
 
-Nie uruchamiaj skryptu pobranego z sieci, jeśli `sha256sum --check` nie zwróci
-`OK`. Nie zamieniaj tej kontroli na sumę podaną w tym samym niezaufanym pliku
-bez porównania jej z GitHub Release.
+Po wyniku `OK` edytuj lokalną kopię pliku odpowiedzi. Podaj własne parametry sieci i datasetów. Plik `answers.example.json` w oficjalnej paczce znajduje się obok `install.sh` i wskazuje kanał `stable`.
 
 ## Dry-run bez zmian TrueNAS
 
@@ -106,7 +103,7 @@ opublikowanej sumy SHA-256 operator importuje Docker archive i potwierdza tag:
 ```sh
 sha256sum -c penczreq-0.6.0-docker-amd64.tar.sha256
 sudo docker load -i penczreq-0.6.0-docker-amd64.tar
-sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.0
+sudo docker inspect --type=image ghcr.io/penczol/penczreq:0.6.0
 ```
 
 W `answers.local.json` ustaw pole `image` na dokładny tag odczytany po imporcie.
@@ -142,7 +139,7 @@ Na iOS/iPadOS 16.4+ Web Push jest dostępny dla aplikacji dodanej do ekranu
 początkowego, gdy platforma/przeglądarka spełnia wymagania i Public działa w
 bezpiecznym kontekście. penczREQ nie został jeszcze empirycznie zweryfikowany na
 iOS/iPadOS. Edge, Brave, Opera i Firefox mogą tworzyć skrót lub aplikację
-zależną od przeglądarki; taki rezultat nie oznacza błędu serwera. penczREQ 0.5.2
+zależną od przeglądarki; taki rezultat nie oznacza błędu serwera. penczREQ 0.6.0
 nie używa TWA, Bubblewrap, osobnego APK ani wrappera i nie obiecuje pracy offline
 na prywatnych danych.
 
@@ -192,8 +189,7 @@ sudo ./install.sh --execute --answers ./answers.local.json
 Installer:
 
 1. sprawdza techniczną zgodność z gałęzią TrueNAS `25.10.x`, uprawnienia root i
-   wymagane narzędzia; zweryfikowanym empirycznie targetem projektu jest
-   `25.10.6`;
+   wymagane narzędzia (wydanie 0.6.0 sprawdzono na `25.10.7`);
 2. odmawia fresh install, jeżeli istnieje aplikacja, env albo bazy;
 3. tworzy/sprawdza datasety `penczreq`, `app`, `control`, `backups`;
 4. ustawia UID/GID `568:568`, `0770` i wykonuje kontrolowany test zapisu;
@@ -260,7 +256,7 @@ W katalogu montowanym jako /control-data utwórz pusty plik .legacy-writers-stop
 Utrzymuj starą aplikację zatrzymaną aż do zakończenia przekazania.
 
 W nowej instalacji ze śledzeniem aktualizacji oba serwisy wskazują
-`ghcr.io/<owner>/penczreq:stable` dla linii zgodnej z 0.5.2.
+`ghcr.io/penczol/penczreq:stable` dla linii zgodnej z 0.5.2.
 Użyj wygenerowanego YAML i istniejących na NAS plików env oraz host paths.
 W tym trybie pomiń `--local-image`. W Apps → Configuration → Settings sprawdź
 wykrywanie aktualizacji obrazów. Po pojawieniu się „Update available” wybierz
@@ -445,8 +441,7 @@ Installer używa lokalnego klienta middleware `midclt` i jobów `app.create`,
 `app.update` oraz warunkowo `app.start`. Odpowiada to namespace'owi wersjonowanego
 JSON-RPC API TrueNAS 25.10 dla Custom Apps z
 `custom_compose_config_string`. Numer API nie jest deklaracją empirycznej
-certyfikacji całej gałęzi 25.10.x. Instalator sprawdzono na 25.10.6,
-a aktualizację obrazów z panelu i odzyskiwanie danych również na 25.10.7.
+certyfikacji całej gałęzi 25.10.x. Wersję 0.5.2 sprawdzono na 25.10.6. Instalację 0.6.0, aktualizację obrazów i odzyskiwanie danych sprawdzono na 25.10.7.
 Compose zawiera `x-portals`, które TrueNAS wykorzystuje do
 pokazania klikalnych linków Public i Control.
 
@@ -464,3 +459,19 @@ wydaniowymi/operacyjnymi.
 ## Diagnostyka SQLite na działającym NAS-ie
 
 Do kontroli operatorskiej użyj [procedury odczytu z migawki ZFS](../../docs/DIAGNOSTYKA-SQLITE.md). Obejmuje ona Public, Control i dziennik migracji.
+
+## Paczki budowane z własnego forka
+
+Generator podstawia właściciela repozytorium w poniższych odwołaniach. W wygenerowanej paczce forka sprawdź bazowy adres pobierania i kanał obrazu.
+
+```sh
+version=0.6.0
+base="https://github.com/<owner>/penczREQ/releases/download/v${version}"
+image="ghcr.io/<owner>/penczreq:stable"
+```
+
+Po imporcie wersjonowanego archiwum tego forka sprawdź obraz lokalny.
+
+```sh
+sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.0
+```
