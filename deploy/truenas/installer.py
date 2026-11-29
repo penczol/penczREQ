@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""penczREQ 0.6.0 TrueNAS configurator and guarded installer.
+"""penczREQ 0.6.1 TrueNAS configurator and guarded installer.
 
 The default mode is a non-mutating dry run. TrueNAS changes require the explicit
 ``--execute`` switch and root privileges on the NAS. Secrets are never accepted
@@ -28,7 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 APP_NAME_PATTERN = re.compile(r"^[a-z]([-a-z0-9]*[a-z0-9])?$")
 DATASET_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9][A-Za-z0-9_.:-]*)+$")
 ACCESS_MODES = {"lan", "reverse-proxy"}
@@ -896,7 +896,7 @@ def interactive_answers() -> dict[str, Any]:
         "app_name": _prompt("Nazwa aplikacji TrueNAS", "penczreq"),
         "image": _prompt(
             "Obraz OCI (kanał aktualizacji lub wersja)",
-            "ghcr.io/<owner>/penczreq:stable" if mode == "fresh" else "ghcr.io/<owner>/penczreq:0.6.0",
+            "ghcr.io/<owner>/penczreq:stable" if mode == "fresh" else "ghcr.io/<owner>/penczreq:0.6.1",
         ),
         "root_dataset": _prompt("Dataset główny", "POOL/apps/penczreq"),
         "nas_ip": nas_ip,
@@ -915,7 +915,7 @@ def interactive_answers() -> dict[str, Any]:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="penczREQ 0.6.0 TrueNAS installer")
+    parser = argparse.ArgumentParser(description="penczREQ 0.6.1 TrueNAS installer")
     parser.add_argument("--answers", type=Path, help="JSON z odpowiedziami instalatora")
     parser.add_argument("--template", type=Path, help="Szablon Compose")
     parser.add_argument(

@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "channel_baseline": "0.5.2",
   "database_schema_changes": [
     "requests.title_en",

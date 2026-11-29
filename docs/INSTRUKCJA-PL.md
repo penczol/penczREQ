@@ -1,4 +1,4 @@
-# penczREQ 0.6.0 — instrukcja użytkownika i administratora
+# penczREQ 0.6.1 — instrukcja użytkownika i administratora
 
 [Polski](INSTRUKCJA-PL.md) | [English](INSTRUKCJA-EN.md)
 
