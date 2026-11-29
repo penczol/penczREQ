@@ -26,8 +26,12 @@ def init_admin(username: str) -> int:
     if first != second:
         print("Hasła nie są identyczne.", file=sys.stderr)
         return 2
-    if error := validate_password(first, username=username):
-        print(error, file=sys.stderr)
+    if validate_password(first, username=username):
+        print(
+            "Wybierz trudne do odgadnięcia hasło: 15–128 znaków ASCII, "
+            "w tym mała litera, wielka litera i cyfra.",
+            file=sys.stderr,
+        )
         return 2
 
     settings = load_settings()
