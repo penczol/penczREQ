@@ -11,16 +11,19 @@ Radarr APIs.
 
 ## Quick Start for TrueNAS SCALE
 
-1. Open a shell on the NAS. Download the [official 0.6.0 installer](https://github.com/penczol/penczREQ/releases/tag/v0.6.0) and verify its checksum before extracting it.
+1. Open a shell on the NAS. Download the [latest published installer](https://github.com/penczol/penczREQ/releases/latest) and verify its checksum before extracting it.
 
    ```sh
    umask 077
    work=$(mktemp -d) && cd "$work" &&
-   base=https://github.com/penczol/penczREQ/releases/download/v0.6.0 &&
-   pkg=penczreq-installer-0.6.0.tar.gz &&
+   repo=https://github.com/penczol/penczREQ &&
+   release=$(curl -fsSLo /dev/null -w '%{url_effective}' "$repo/releases/latest") &&
+   tag=${release##*/} &&
+   base="$repo/releases/download/$tag" &&
+   pkg="penczreq-installer-${tag#v}.tar.gz" &&
    curl -fLO "$base/$pkg" && curl -fLO "$base/$pkg.sha256" &&
    sha256sum --check "$pkg.sha256" && tar -xzf "$pkg" &&
-   cd penczreq-installer-0.6.0 && cp answers.example.json answers.local.json
+   cd "${pkg%.tar.gz}" && cp answers.example.json answers.local.json
    ```
 
 2. Edit `answers.local.json` in that directory. Set the dataset, NAS address, unused ports, base URLs, private Control network and Web Push contact for your installation. Keep credentials out of this file. The [example answers](docs/examples/truenas-fresh.json) use documentation addresses. Preview the generated configuration.
@@ -112,7 +115,7 @@ The [complete generated YAML](docs/examples/truenas-compose.yaml) also shows the
 penczREQ complements a Jellyfin or Plex setup without taking control of the
 media server. Users submit and follow requests; an administrator decides how
 and when each title is fulfilled. There is no media-server, downloader, or
-automation API integration in version 0.6.0.
+automation API integration in version 0.6.1.
 
 The production migration from 0.5.2 RC to 0.6.0 and acceptance checks passed on TrueNAS SCALE 25.10.7. The previous 0.5.2 installer was validated on TrueNAS SCALE 25.10.6.
 
@@ -241,6 +244,7 @@ Production follows `:stable`. An optional isolated UAT follows `:uat`. Both use 
 - [Polska instrukcja użytkownika i administratora](docs/INSTRUKCJA-PL.md)
 - [TrueNAS installation guide](deploy/truenas/INSTALL.md)
 - [Update and rollback model](docs/UPDATE.md)
+- [0.6.1 release notes](docs/RELEASE-NOTES-0.6.1.md)
 - [0.6.0 release notes](docs/RELEASE-NOTES-0.6.0.md)
 - [0.5.2 release notes](docs/RELEASE-NOTES-0.5.2.md)
 

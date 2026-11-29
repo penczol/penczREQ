@@ -99,7 +99,7 @@ def public_tree_paths() -> list[Path]:
 
 
 def test_project_version_has_one_canonical_source():
-    assert installer_builder.project_version() == __version__ == "0.6.0"
+    assert installer_builder.project_version() == __version__ == "0.6.1"
 
 
 @pytest.mark.parametrize("version,baseline,changes,channel", [
@@ -137,7 +137,7 @@ def test_manual_migration_publishes_only_a_numbered_artifact(tmp_path, monkeypat
     manifest = json.loads((tmp_path / "release-manifest.json").read_text())
     assert manifest["image"]["moving"] is None
     assert manifest["update_policy"]["current_release_requires_migrator"] is True
-    assert installer_builder.ReleaseIdentity(PUBLIC_REPOSITORY).stable_image.endswith(":0.6.0")
+    assert installer_builder.ReleaseIdentity(PUBLIC_REPOSITORY).stable_image.endswith(":0.6.1")
     text, _ = workflow("release.yml")
     assert 'manual) test -z "$stable"' in text
     assert "if: env.CHANNEL_IMAGE != ''" in text
@@ -181,7 +181,7 @@ def test_release_artifacts_are_deterministic_and_self_verifying(tmp_path):
     manifest = json.loads((first / "release-manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == __version__
     assert manifest["image"] == {
-        "immutable": "ghcr.io/example-owner/penczreq:0.6.0",
+        "immutable": "ghcr.io/example-owner/penczreq:0.6.1",
         "moving": "ghcr.io/example-owner/penczreq:stable",
     }
     assert manifest["update_policy"] == {
@@ -225,9 +225,9 @@ def test_public_release_identity_preserves_github_case_and_normalizes_registry_o
     identity = installer_builder.ReleaseIdentity(repository)
     assert identity.github_repository == repository
     assert identity.github_release_base == (
-        "https://github.com/Example-Owner/Custom.Repo/releases/download/v0.6.0"
+        "https://github.com/Example-Owner/Custom.Repo/releases/download/v0.6.1"
     )
-    assert identity.versioned_image == "ghcr.io/example-owner/penczreq:0.6.0"
+    assert identity.versioned_image == "ghcr.io/example-owner/penczreq:0.6.1"
     assert identity.stable_image == "ghcr.io/example-owner/penczreq:stable"
     release_builder.build(tmp_path, repository=repository)
     with tarfile.open(tmp_path / f"penczreq-installer-{__version__}.tar.gz") as package:
@@ -283,13 +283,13 @@ def test_public_installer_contains_resolved_locators_and_real_interactive_defaul
     monkeypatch.setattr(module, "_prompt", lambda _label, default: default)
     assert module.interactive_answers()["image"] == image
     monkeypatch.setattr(module, "_prompt", lambda label, default: "upgrade" if label.startswith("Tryb") else default)
-    assert module.interactive_answers()["image"] == "ghcr.io/example-owner/penczreq:0.6.0"
-    for channel in ("stable", "stable-0.6.0"):
+    assert module.interactive_answers()["image"] == "ghcr.io/example-owner/penczreq:0.6.1"
+    for channel in ("stable", "stable-0.6.1"):
         answers = module.interactive_answers()
         answers["image"] = f"ghcr.io/example-owner/penczreq:{channel}"
         with pytest.raises(module.InstallerError, match="Migrator"):
             module.InstallConfig.from_mapping(answers)
-    assert "https://github.com/example-owner/penczREQ/releases/download/v0.6.0" in (
+    assert "https://github.com/example-owner/penczREQ/releases/download/v0.6.1" in (
         public_installer["INSTALL.md"]
     )
     assert image in public_installer["INSTALL.md"]
@@ -299,7 +299,7 @@ def test_public_installer_contains_resolved_locators_and_real_interactive_defaul
     original = (ROOT / "deploy/truenas/installer.py").read_text(encoding="utf-8")
     assert public_installer["installer.py"].replace(
         image, "ghcr.io/<owner>/penczreq:stable"
-    ).replace("ghcr.io/example-owner/penczreq:0.6.0", "ghcr.io/<owner>/penczreq:0.6.0") == original
+    ).replace("ghcr.io/example-owner/penczreq:0.6.1", "ghcr.io/<owner>/penczreq:0.6.1") == original
 
 
 def test_public_installer_still_rejects_manual_placeholder_before_mutations(
@@ -315,12 +315,12 @@ def test_public_installer_still_rejects_manual_placeholder_before_mutations(
         raise ReachedTargetValidation
 
     monkeypatch.setattr(module, "_validate_app_target", stop_at_target)
-    for image in ("ghcr.io/<owner>/penczreq:0.6.0", "ghcr.io/OWNER/penczreq:0.6.0"):
+    for image in ("ghcr.io/<owner>/penczreq:0.6.1", "ghcr.io/OWNER/penczreq:0.6.1"):
         with pytest.raises(module.InstallerError, match="placeholder"):
             module.execute(SimpleNamespace(image=image), "unused")
     # A real owner must pass the unchanged guard; all NAS operations remain unreachable.
     with pytest.raises(ReachedTargetValidation):
-        module.execute(SimpleNamespace(image="ghcr.io/example-owner/penczreq:0.6.0"), "unused")
+        module.execute(SimpleNamespace(image="ghcr.io/example-owner/penczreq:0.6.1"), "unused")
 
 
 def test_public_locator_rendering_rejects_unknown_locator_without_rewriting_guard():
@@ -329,7 +329,7 @@ def test_public_locator_rendering_rejects_unknown_locator_without_rewriting_guar
     assert installer_builder.render_public_locators("installer.py", guard, identity) == guard
     with pytest.raises(ValueError, match="Unresolved public locator"):
         installer_builder.render_public_locators(
-            "installer.py", b"ghcr.io/<owner>/unexpected-package:0.6.0", identity
+            "installer.py", b"ghcr.io/<owner>/unexpected-package:0.6.1", identity
         )
 
 
@@ -382,7 +382,7 @@ def test_offline_inspect_matches_built_and_exported_release_image(public_install
         ).replace("${version}", __version__)
 
     source = (ROOT / "deploy/truenas/INSTALL.md").read_text(encoding="utf-8")
-    assert "sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.0" in source
+    assert "sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.1" in source
     inspected = re.search(r"^sudo docker image inspect (\S+)$", public_installer["INSTALL.md"], re.MULTILINE).group(1)
     assert inspected == resolve(save[-1]) == resolve(image)
 

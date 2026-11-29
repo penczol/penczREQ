@@ -522,6 +522,11 @@ EN_BY_PL: dict[str, str] = {
 
     # Complete historical changelog.
     "Zaktualizowano aplikację do wersji 0.5.1 bez zmian schematu bazy danych.": "Updated the application to version 0.5.1 without database schema changes.",
+    "Po zmianie języka aplikacja wraca do ekranu głównego, logowania lub zmiany hasła.": "After a language change, the app returns to the home, sign-in or password-change page.",
+    "Na liście zgłoszeń i w wynikach TMDB opis brakującej okładki zachowuje podział na wiersze.": "Missing-poster labels keep their line breaks in the request list and TMDB search results.",
+    "Jeśli zapis okładki z TMDB się nie powiedzie, zgłoszenie zostaje zapisane z ostrzeżeniem w wybranym języku.": "If the TMDB poster cannot be saved, the request is recorded with a warning in your selected language.",
+    "Public i Control zapisują w pliku cookie języka wyłącznie wartości en lub pl.": "Public and Control store only en or pl in the language cookie.",
+    "Przy odrzuceniu hasła administratora narzędzie CLI wyświetla stałą wskazówkę dotyczącą wymagań hasła.": "When an administrator password is rejected, the CLI displays a fixed password policy hint.",
     "Aplikacja powiadamia raz o nowym buildzie. Odświeżenie jednej karty kończy komunikat dla tego wydania również w pozostałych kartach.": "The app announces each new build once. Refreshing one tab dismisses the prompt for that release across tabs.",
     "Wyszukiwarka TMDB obsługuje kolejne strony wyników w kolejności trafności serwisu.": "TMDB search supports additional result pages in the service’s relevance order.",
     "Zmiany statusu i realizacja zgłoszeń przekazują Web Push także do sparowanego urządzenia testowego.": "Request status changes and completions also deliver Web Push to the paired test device.",

@@ -7,6 +7,19 @@ from .i18n import normalize_language, translate
 
 CHANGELOG: tuple[dict[str, Any], ...] = (
     {
+        "version": "0.6.1",
+        "date": "29.11.2026",
+        "public": (
+            "Po zmianie języka aplikacja wraca do ekranu głównego, logowania lub zmiany hasła.",
+            "Na liście zgłoszeń i w wynikach TMDB opis brakującej okładki zachowuje podział na wiersze.",
+            "Jeśli zapis okładki z TMDB się nie powiedzie, zgłoszenie zostaje zapisane z ostrzeżeniem w wybranym języku.",
+        ),
+        "admin": (
+            "Public i Control zapisują w pliku cookie języka wyłącznie wartości en lub pl.",
+            "Przy odrzuceniu hasła administratora narzędzie CLI wyświetla stałą wskazówkę dotyczącą wymagań hasła.",
+        ),
+    },
+    {
         "version": "0.6.0",
         "date": "28.11.2026",
         "public": (
