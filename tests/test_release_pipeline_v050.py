@@ -411,6 +411,56 @@ def test_publication_gate_is_clean_with_selected_license():
     assert publication_gate.scan(ROOT, paths, require_license=True) == []
 
 
+PUBLIC_OWNER = "penc" + "zol"
+REPO_URL = f"https://github.com/{PUBLIC_OWNER}/penczREQ"
+IMAGE_REF = f"ghcr.io/{PUBLIC_OWNER}/penczreq"
+
+
+@pytest.mark.parametrize("entry", [
+    REPO_URL, f"<{REPO_URL}>", f"[Report privately]({REPO_URL}/security/advisories/new).",
+    f"[Latest release]({REPO_URL}/releases/latest)", f"{REPO_URL}/releases/tag/v0.6.0",
+    f'base="{REPO_URL}/releases/download/v0.6.0"',
+    f"{REPO_URL}/releases/download/v0.6.0/penczreq-installer-0.6.0.tar.gz.sha256",
+    IMAGE_REF, f'image: "{IMAGE_REF}:0.6.0"', f"`{IMAGE_REF}:uat`.",
+    f"PENCZREQ_IMAGE={IMAGE_REF}:stable", f"`PENCZREQ_IMAGE={IMAGE_REF}:uat-42-1`;",
+])
+def test_gate_accepts_complete_public_references(tmp_path, entry):
+    name = Path("reference.md")
+    (tmp_path / name).write_text(entry, encoding="utf-8")
+    assert publication_gate.scan(tmp_path, [name]) == []
+
+
+@pytest.mark.parametrize("entry", [
+    PUBLIC_OWNER.upper(), f"C:/Users/{PUBLIC_OWNER}/project", f"{PUBLIC_OWNER}.private.invalid",
+    REPO_URL.replace("https:", "http:"), REPO_URL.replace("github.com", "github.com.evil.invalid"),
+    REPO_URL.replace("github.com", "github.com@" + "evil.invalid"), f"{REPO_URL}.other",
+    f"{REPO_URL}/../other", f"{REPO_URL}/releases/download/v0.6.0/%2e%2e",
+    f"https://elsewhere.invalid/?next={REPO_URL}", f"https://elsewhere.invalid/{IMAGE_REF}:stable",
+    f"https://other.invalid/\u00a0{REPO_URL}", f"{IMAGE_REF}:stable\u00a0.other",
+    f"user@{IMAGE_REF}:stable", f"{IMAGE_REF}/other:stable", f"{IMAGE_REF}-other:stable",
+    f"{IMAGE_REF}:stable@" + "elsewhere.invalid", f"{IMAGE_REF}:uat/more", f"{IMAGE_REF}:" + "a" * 129,
+    f"[Other]({REPO_URL}@elsewhere.invalid)", f"`{IMAGE_REF}:stable`.evil.invalid",
+    f"[{PUBLIC_OWNER}]({REPO_URL})", f"{IMAGE_REF}:{PUBLIC_OWNER}",
+    f"{REPO_URL}/releases/download/v0.6.0/{PUBLIC_OWNER}.txt",
+    f"{IMAGE_REF}:stable {PUBLIC_OWNER}", f"{REPO_URL} pencz" + "flix.ddns.net",
+])
+def test_gate_still_flags_identifiers_outside_the_public_owner_segment(tmp_path, entry):
+    name = Path("reference.md")
+    (tmp_path / name).write_text("Heading\n" + entry, encoding="utf-8")
+    findings = publication_gate.scan(tmp_path, [name])
+    assert publication_gate.Finding("private-identifier", str(name), 2) in findings
+
+
+def test_public_reference_does_not_exempt_other_privacy_checks(tmp_path):
+    name = Path("secret.pem")
+    (tmp_path / name).write_text(
+        f"{REPO_URL}\nperson@" + "private.invalid\n-----BEGIN " + "PRIVATE KEY-----", encoding="utf-8"
+    )
+    assert {f.rule for f in publication_gate.scan(tmp_path, [name])} == {
+        "sensitive-path", "private-email", "private-key"
+    }
+
+
 def test_repository_uses_unmodified_agpl_v3_text():
     license_path = ROOT / "LICENSE"
 

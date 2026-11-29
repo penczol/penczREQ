@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Split literals keep the scanner's own source neutral while preserving an
 # explicit, testable list of historical identifiers required by Frozen Scope.
+PUBLIC_OWNER = "penc" + "zol"
 FORBIDDEN_IDENTIFIERS = (
-    "penc" + "zol",
+    PUBLIC_OWNER,
     "pencz" + "flix",
     "pencz" + "flix.ddns.net",
     "pencz" + "req.ddns.net",
@@ -25,6 +26,33 @@ FORBIDDEN_IDENTIFIERS = (
 ALLOWED_EMAIL_DOMAINS = {"example.com", "example.invalid", "users.noreply.github.com"}
 EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@([A-Z0-9.-]+\.[A-Z]{2,}|example\.invalid)\b")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+
+
+# Match complete documented references. Treat surrounding Markdown or shell
+# syntax as a delimiter only when it also closes at the end of the token.
+_VERSION = r"v[0-9]+\.[0-9]+\.[0-9]+"
+_RELEASE = rf"releases(?:/latest|/tag/{_VERSION}|/download/{_VERSION}(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?)?"
+_REPOSITORY = rf"https://github\.com/{PUBLIC_OWNER}/penczREQ(?:/(?:{_RELEASE}|security/advisories/new)?)?"
+_IMAGE = rf"ghcr\.io/{PUBLIC_OWNER}/penczreq(?::[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}})?"
+_REFERENCE = rf"(?P<reference>{_REPOSITORY}|{_IMAGE})"
+_ASSIGNMENT = r"(?:[A-Za-z_][A-Za-z0-9_]*=)?"
+PUBLIC_REFERENCES = tuple(
+    re.compile(r"(?<![^ \t\r\n])" + form)
+    for form in (
+        _ASSIGNMENT + _REFERENCE + r"(?=[ \t\r\n]|$)",
+        _ASSIGNMENT + r"""(?P<quote>["'])""" + _REFERENCE + r"(?P=quote)(?=[.,;]?(?:[ \t\r\n]|$))",
+        "`" + _ASSIGNMENT + _REFERENCE + r"`(?=[.,;]?(?:[ \t\r\n]|$))",
+        r"\[[^\[\]\r\n]*\]\(" + _REFERENCE + r"\)(?=[.,;]?(?:[ \t\r\n]|$))",
+        "<" + _REFERENCE + r">(?=[.,;]?(?:[ \t\r\n]|$))",
+    )
+)
+
+
+def _mask_public_owner(match: re.Match[str]) -> str:
+    reference = match.group("reference")
+    offset = match.start("reference") - match.start() + reference.index("/" + PUBLIC_OWNER + "/") + 1
+    token = match.group()
+    return token[:offset] + " " * len(PUBLIC_OWNER) + token[offset + len(PUBLIC_OWNER):]
 
 
 @dataclass(frozen=True)
@@ -77,7 +105,11 @@ def scan(root: Path, paths: list[Path], *, require_license: bool = False) -> lis
         if b"\0" in payload:
             continue
         text = payload.decode("utf-8", errors="replace")
-        folded_text = text.casefold()
+        identifier_text = text
+        if PUBLIC_OWNER in text:
+            for pattern in PUBLIC_REFERENCES:
+                identifier_text = pattern.sub(_mask_public_owner, identifier_text)
+        folded_text = identifier_text.casefold()
         for identifier in FORBIDDEN_IDENTIFIERS:
             start = 0
             while True:
