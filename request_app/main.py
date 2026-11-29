@@ -30,6 +30,7 @@ from .http_security import (
     RequestBodyLimitMiddleware,
     apply_security_headers,
     clear_login_csrf_cookie,
+    language_return_path,
     login_csrf_matches,
     new_login_csrf_token,
     set_login_csrf_cookie,
@@ -460,8 +461,7 @@ async def set_language(
     if user:
         verify_csrf(request, user, csrf_token)
         await writer_thread(settings, repo.set_user_language, user["id"], language)
-    destination = next_path if next_path.startswith("/") and not next_path.startswith("//") else "/"
-    response = RedirectResponse(destination, status_code=303)
+    response = RedirectResponse(language_return_path(next_path), status_code=303)
     set_language_cookie(response, language)
     return response
 
@@ -735,9 +735,9 @@ async def api_add_request(body: AddRequestBody, request: Request, user=Depends(r
     warning = None
     try:
         poster = await tmdb.cache_poster(media)
-    except TMDBError as exc:
+    except TMDBError:
         poster = None
-        warning = localize_message(str(exc), request.state.language)
+        warning = localize_message("Nie udało się zapisać okładki z TMDB.", request.state.language)
     request_id, duplicate, state = repo.create_request(media, poster, user["id"])
     if state == "upcoming" and not duplicate:
         notify_upcoming_request(
