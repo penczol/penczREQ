@@ -391,3 +391,21 @@ def test_password_guessing_blocks_ip_without_locking_account(repo: Repository, t
     assert repo.user_by_username("anna")["security_locked"] == 0
     assert repo.user_by_username("anna")["is_active"] == 1
     assert any(item["scope"] == "ip" and item["blocked_until"] for item in protection.list_states())
+
+
+def test_targeted_refresh_repairs_legacy_seasons_without_recreating_requests(repo):
+    owner = user_id(repo, "adam")
+    first, _, _ = repo.create_request(tv_season(7, 1), "tv-7-s1.jpg", owner)
+    second, _, _ = repo.create_request(tv_season(7, 2), None, owner)
+    movie, _, _ = repo.create_request(media(7), "movie-7.jpg", owner)
+    with repo.db.transaction() as conn:
+        conn.execute("UPDATE requests SET poster_path = 'tv-7-s2.jpg' WHERE id = ?", (second,))
+        likes = list(conn.execute("SELECT * FROM likes ORDER BY request_id"))
+    target = repo.poster_target(first)
+    repo.update_title_poster(target["media_type"], target["tmdb_id"], "new.jpg")
+    repo.create_request(tv_season(7, 2), None, owner)
+    with repo.db.connect() as conn:
+        assert dict(conn.execute("SELECT id, poster_path FROM requests")) == {
+            first: "new.jpg", second: "new.jpg", movie: "movie-7.jpg",
+        }
+        assert list(conn.execute("SELECT * FROM likes ORDER BY request_id")) == likes

@@ -36,7 +36,8 @@ async def test_search_preserves_every_requestable_title_and_tmdb_order(tmp_path)
     result = await client.search(" Galaxy ", "en", 2)
     assert result["page"] == 2 and result["total_pages"] == 3
     assert [item["tmdb_id"] for item in result["items"]] == list(range(1, 20))
-    assert len(calls) == 20
+    assert len(calls) == 1 + 19 + 18  # search, details, images for titles that still exist
+    assert "/3/tv/2/images" not in calls
     assert 1 < peak <= 5
 
 

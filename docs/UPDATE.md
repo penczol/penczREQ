@@ -1,12 +1,16 @@
 # Update, migration and rollback model
 
-This document defines the release-to-update contract for penczREQ 0.6.1.
+This document defines the release-to-update contract for penczREQ 0.6.2.
 Production deployment is never automatic and requires explicit operator
 approval for the concrete operation.
 
 ## TrueNAS target and API contract
 
 Use the [official installer](../README.md#quick-start-for-truenas-scale) for a new installation. It accepts TrueNAS SCALE 25.10.x. On 25.10.7, validation covered a fresh install, an isolated upgrade from 0.5.2, paired recovery, and the native Apps update operation. The production handover from a local 0.5.2 RC to the published 0.6.0 stable image passed acceptance on 25.10.7. The earlier 0.5.2 installer was validated on TrueNAS SCALE 25.10.6.
+
+### From 0.6.1 to 0.6.2
+
+On UAT select **Apps → penczreq-update-uat → Update** after the candidate reaches the UAT channel. Both databases stay at schema version 2. An administrator can use **Refresh poster** on a request card to repair the selected title and its seasons.
 
 ### From 0.6.0 to 0.6.1
 
@@ -19,7 +23,7 @@ The channel baseline remains 0.5.2. The schema steps listed in the update policy
 Every approved release produces an immutable version tag:
 
 ```text
-ghcr.io/penczol/penczreq:0.6.1
+ghcr.io/penczol/penczreq:0.6.2
 ```
 
 After that exact image passes tests, hardened-image inspection, SBOM generation

@@ -141,7 +141,7 @@ async def test_tmdb_search_uses_active_ui_language(
     observed: list[tuple[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        tmdb_language = request.url.params["language"]
+        tmdb_language = request.url.params.get("language")
         observed.append((request.url.path, tmdb_language))
         if request.url.path.endswith("/search/multi"):
             return httpx.Response(
@@ -177,6 +177,7 @@ async def test_tmdb_search_uses_active_ui_language(
     assert observed == [
         ("/3/search/multi", expected_language),
         ("/3/movie/4935", expected_language),
+        ("/3/movie/4935/images", None),
     ]
     assert item[localized_field] == localized
     assert item[missing_field] is None

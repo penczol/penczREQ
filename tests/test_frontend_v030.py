@@ -10,7 +10,7 @@ def test_version_is_050():
     main = (ROOT / "request_app" / "main.py").read_text(encoding="utf-8")
     package = (ROOT / "request_app" / "__init__.py").read_text(encoding="utf-8")
     assert 'APP_VERSION = __version__' in main
-    assert '__version__ = "0.6.1"' in package
+    assert '__version__ = "0.6.2"' in package
 
 
 def test_status_select_is_not_an_action_element():

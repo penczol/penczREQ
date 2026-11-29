@@ -115,7 +115,7 @@ The [complete generated YAML](docs/examples/truenas-compose.yaml) also shows the
 penczREQ complements a Jellyfin or Plex setup without taking control of the
 media server. Users submit and follow requests; an administrator decides how
 and when each title is fulfilled. There is no media-server, downloader, or
-automation API integration in version 0.6.1.
+automation API integration in version 0.6.2.
 
 The production migration from 0.5.2 RC to 0.6.0 and acceptance checks passed on TrueNAS SCALE 25.10.7. The previous 0.5.2 installer was validated on TrueNAS SCALE 25.10.6.
 
@@ -244,6 +244,7 @@ Production follows `:stable`. An optional isolated UAT follows `:uat`. Both use 
 - [Polska instrukcja użytkownika i administratora](docs/INSTRUKCJA-PL.md)
 - [TrueNAS installation guide](deploy/truenas/INSTALL.md)
 - [Update and rollback model](docs/UPDATE.md)
+- [0.6.2 release notes](docs/RELEASE-NOTES-0.6.2.md)
 - [0.6.1 release notes](docs/RELEASE-NOTES-0.6.1.md)
 - [0.6.0 release notes](docs/RELEASE-NOTES-0.6.0.md)
 - [0.5.2 release notes](docs/RELEASE-NOTES-0.5.2.md)

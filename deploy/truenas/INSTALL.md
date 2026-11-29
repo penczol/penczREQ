@@ -1,4 +1,4 @@
-# Instalacja penczREQ 0.6.1 na TrueNAS SCALE
+# Instalacja penczREQ 0.6.2 na TrueNAS SCALE
 
 [Instalator z oficjalnej strony wydań](https://github.com/penczol/penczREQ/releases/latest) pobiera gotowy obraz `ghcr.io/penczol/penczreq:stable`. Nową instalację rozpocznij od podglądu konfiguracji. Na TrueNAS SCALE 25.10.7 sprawdzono świeżą instalację i odzyskiwanie w izolacji oraz przeprowadzono migrację produkcji z lokalnego 0.5.2 RC do 0.6.0. Testy odbiorcze produkcji zakończyły się pomyślnie.
 
@@ -45,16 +45,16 @@ muszą być prywatnymi/lokalnymi CIDR i nie mogą zawierać `/0`.
 
 ## Pobranie wersjonowanej paczki
 
-Po publikacji 0.6.1 w powłoce NAS pobierz paczkę oraz opublikowaną sumę SHA-256 do nowego prywatnego katalogu.
+Po publikacji 0.6.2 w powłoce NAS pobierz paczkę oraz opublikowaną sumę SHA-256 do nowego prywatnego katalogu.
 
 ```sh
 umask 077
 work=$(mktemp -d) && cd "$work" &&
-base=https://github.com/penczol/penczREQ/releases/download/v0.6.1 &&
-pkg=penczreq-installer-0.6.1.tar.gz &&
+base=https://github.com/penczol/penczREQ/releases/download/v0.6.2 &&
+pkg=penczreq-installer-0.6.2.tar.gz &&
 curl -fLO "$base/$pkg" && curl -fLO "$base/$pkg.sha256" &&
 sha256sum --check "$pkg.sha256" && tar -xzf "$pkg" &&
-cd penczreq-installer-0.6.1 && cp answers.example.json answers.local.json
+cd penczreq-installer-0.6.2 && cp answers.example.json answers.local.json
 ```
 
 Po wyniku `OK` edytuj lokalną kopię pliku odpowiedzi. Podaj własne parametry sieci i datasetów. Plik `answers.example.json` w oficjalnej paczce znajduje się obok `install.sh` i wskazuje kanał `stable`.
@@ -66,7 +66,7 @@ ale nie generuje prawdziwych sekretów, nie wywołuje `midclt`, nie tworzy
 datasetów i nie zmienia aplikacji:
 
 ```sh
-./install.sh --dry-run --output-dir /tmp/penczreq-0.6.1-preview
+./install.sh --dry-run --output-dir /tmp/penczreq-0.6.2-preview
 ```
 
 Można też skopiować `answers.example.json`, wypełnić wyłącznie niesekretne
@@ -76,7 +76,7 @@ wartości i uruchomić:
 ./install.sh \
   --dry-run \
   --answers ./answers.local.json \
-  --output-dir /tmp/penczreq-0.6.1-preview
+  --output-dir /tmp/penczreq-0.6.2-preview
 ```
 
 Wynikiem są `compose.yaml`, dwa zredagowane przykłady env oraz `summary.json`.
@@ -101,9 +101,9 @@ inspekcji/provenance i nie jest wejściem dla tego workflow. Po zweryfikowaniu
 opublikowanej sumy SHA-256 operator importuje Docker archive i potwierdza tag:
 
 ```sh
-sha256sum -c penczreq-0.6.1-docker-amd64.tar.sha256
-sudo docker load -i penczreq-0.6.1-docker-amd64.tar
-sudo docker inspect --type=image ghcr.io/penczol/penczreq:0.6.1
+sha256sum -c penczreq-0.6.2-docker-amd64.tar.sha256
+sudo docker load -i penczreq-0.6.2-docker-amd64.tar
+sudo docker inspect --type=image ghcr.io/penczol/penczreq:0.6.2
 ```
 
 W `answers.local.json` ustaw pole `image` na dokładny tag odczytany po imporcie.
@@ -139,7 +139,7 @@ Na iOS/iPadOS 16.4+ Web Push jest dostępny dla aplikacji dodanej do ekranu
 początkowego, gdy platforma/przeglądarka spełnia wymagania i Public działa w
 bezpiecznym kontekście. penczREQ nie został jeszcze empirycznie zweryfikowany na
 iOS/iPadOS. Edge, Brave, Opera i Firefox mogą tworzyć skrót lub aplikację
-zależną od przeglądarki; taki rezultat nie oznacza błędu serwera. penczREQ 0.6.1
+zależną od przeglądarki; taki rezultat nie oznacza błędu serwera. penczREQ 0.6.2
 nie używa TWA, Bubblewrap, osobnego APK ani wrappera i nie obiecuje pracy offline
 na prywatnych danych.
 
@@ -465,7 +465,7 @@ Do kontroli operatorskiej użyj [procedury odczytu z migawki ZFS](../../docs/DIA
 Generator podstawia właściciela repozytorium w poniższych odwołaniach. W wygenerowanej paczce forka sprawdź bazowy adres pobierania i kanał obrazu.
 
 ```sh
-version=0.6.1
+version=0.6.2
 base="https://github.com/<owner>/penczREQ/releases/download/v${version}"
 image="ghcr.io/<owner>/penczreq:stable"
 ```
@@ -473,5 +473,5 @@ image="ghcr.io/<owner>/penczreq:stable"
 Po imporcie wersjonowanego archiwum tego forka sprawdź obraz lokalny.
 
 ```sh
-sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.1
+sudo docker image inspect ghcr.io/<owner>/penczreq:0.6.2
 ```
