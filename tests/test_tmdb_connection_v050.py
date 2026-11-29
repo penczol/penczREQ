@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -185,3 +186,27 @@ async def test_control_save_is_encrypted_and_immediately_visible_to_control_and_
     assert test_response == {"ok": True, "results": 1}
     assert token not in str(test_response)
     assert replacement not in str(test_response)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("language", "warning"), [
+    ("pl", "Nie udało się zapisać okładki z TMDB."),
+    ("en", "The TMDB poster could not be saved."),
+])
+async def test_poster_failure_still_adds_request_with_safe_warning(monkeypatch, language, warning):
+    from request_app import main
+
+    media = object()
+    monkeypatch.setattr(main.tmdb, "media_for_request", AsyncMock(return_value=media))
+    monkeypatch.setattr(main.tmdb, "cache_poster", AsyncMock(side_effect=TMDBError("internal detail")))
+    create_request = Mock(return_value=(42, False, "active"))
+    monkeypatch.setattr(main.repo, "create_request", create_request)
+    request = Request({"type": "http", "headers": [(b"x-csrf-token", b"fixture")]})
+    request.state.language = language
+
+    result = await main.api_add_request(
+        main.AddRequestBody(media_type="movie", tmdb_id=1), request, user={"id": 1, "csrf_token": "fixture"}
+    )
+    create_request.assert_called_once_with(media, None, 1)
+    assert result["id"] == 42 and result["warning"] == warning
+    assert "internal detail" not in str(result)

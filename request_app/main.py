@@ -735,9 +735,9 @@ async def api_add_request(body: AddRequestBody, request: Request, user=Depends(r
     warning = None
     try:
         poster = await tmdb.cache_poster(media)
-    except TMDBError as exc:
+    except TMDBError:
         poster = None
-        warning = localize_message(str(exc), request.state.language)
+        warning = localize_message("Nie udało się zapisać okładki z TMDB.", request.state.language)
     request_id, duplicate, state = repo.create_request(media, poster, user["id"])
     if state == "upcoming" and not duplicate:
         notify_upcoming_request(
