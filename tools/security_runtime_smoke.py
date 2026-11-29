@@ -49,12 +49,19 @@ def check_request_flow(public, main, csrf):
     import httpx
     from unittest.mock import patch
 
+    poster_path = "/original.jpg"
+
     def respond(request):
         title = "Film testowy" if request.url.params.get("language") == "pl-PL" else "Test film"
         movie = {"id": 125, "media_type": "movie", "title": title, "original_title": "Test film",
-                 "release_date": "2020-01-01"}
+                 "original_language": "ja", "release_date": "2020-01-01"}
         if request.url.path == "/3/search/multi":
             return httpx.Response(200, json={"results": [movie], "total_pages": 2})
+        if request.url.path == "/3/movie/125/images":
+            require(not request.url.params, "Image list has a language filter")
+            return httpx.Response(200, json={"posters": [{"file_path": poster_path, "iso_639_1": "ja"}]})
+        if request.url.host == "image.tmdb.org" and request.url.path.endswith(poster_path):
+            return httpx.Response(200, content=poster_path.encode(), headers={"content-type": "image/jpeg"})
         require(request.url.path == "/3/movie/125", "Unexpected fixture route")
         return httpx.Response(200, json=movie)
 
@@ -78,6 +85,14 @@ def check_request_flow(public, main, csrf):
         require(first.json()["id"] == second.json()["id"], "Duplicate produced another request")
         items = public.get("/api/requests", params={"state": "active"}).json()["items"]
         require(len(items) == 1 and items[0]["tmdb_id"] == 125, "Submitted movie missing")
+        old_url = "/posters/" + items[0]["poster_path"]
+        require(public.get(old_url).content == b"/original.jpg", "Initial poster missing")
+        poster_path = "/replacement.jpg"
+        public.post(f"/api/requests/{items[0]['id']}/poster", headers=headers).raise_for_status()
+        updated = public.get("/api/requests", params={"state": "active"}).json()["items"][0]
+        require(updated["id"] == items[0]["id"], "Refresh replaced the request")
+        require(updated["poster_path"] != items[0]["poster_path"], "Refresh reused the old browser URL")
+        require(public.get("/posters/" + updated["poster_path"]).content == b"/replacement.jpg", "Refresh failed")
 
 
 def run() -> None:
