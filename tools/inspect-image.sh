@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-image="${1:-penczreq:0.6.1}"
+image="${1:-penczreq:0.6.2}"
 
 docker image inspect "$image" --format \
   'id={{.Id}} size={{.Size}} user={{.Config.User}} version={{index .Config.Labels "org.opencontainers.image.version"}} source={{index .Config.Labels "org.opencontainers.image.source"}}'

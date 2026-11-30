@@ -443,6 +443,22 @@ class Repository:
                 payload=payload,
             )
 
+    def poster_target(self, request_id: int) -> dict[str, Any]:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT media_type, tmdb_id, original_language FROM requests WHERE id = ?", (request_id,)
+            ).fetchone()
+        if row is None:
+            raise RepositoryError("Nie znaleziono requestu.")
+        return dict(row)
+
+    def update_title_poster(self, media_type: str, tmdb_id: int, filename: str | None) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE requests SET poster_path = ? WHERE media_type = ? AND tmdb_id = ?",
+                (filename, media_type, tmdb_id),
+            )
+
     def create_request(self, media: MediaDetails, poster_filename: str | None, user_id: int) -> tuple[int, bool, str]:
         today = date.today().isoformat()
         state = "active" if media.release_date and media.release_date <= today else "upcoming"
@@ -451,7 +467,7 @@ class Repository:
                 conn.execute(
                     """
                     UPDATE requests
-                    SET title_pl = ?, title_en = ?, title_original = ?,
+                    SET title_pl = ?, title_en = ?, title_original = ?, poster_path = COALESCE(?, poster_path),
                         original_language = COALESCE(?, original_language)
                     WHERE media_type = 'tv' AND tmdb_id = ?
                     """,
@@ -459,6 +475,7 @@ class Repository:
                         media.title_pl,
                         media.title_en,
                         media.title_original,
+                        poster_filename,
                         media.original_language,
                         media.tmdb_id,
                     ),
@@ -471,7 +488,7 @@ class Repository:
                 conn.execute(
                     """
                     UPDATE requests
-                    SET title_pl = ?, title_en = ?, title_original = ?,
+                    SET title_pl = ?, title_en = ?, title_original = ?, poster_path = COALESCE(?, poster_path),
                         original_language = COALESCE(?, original_language)
                     WHERE id = ?
                     """,
@@ -479,6 +496,7 @@ class Repository:
                         media.title_pl,
                         media.title_en,
                         media.title_original,
+                        poster_filename,
                         media.original_language,
                         existing["id"],
                     ),
@@ -488,6 +506,14 @@ class Repository:
                     (existing["id"], user_id, utc_now()),
                 )
                 return int(existing["id"]), True, str(existing["state"])
+
+            if media.media_type == "tv" and poster_filename is None:
+                previous = conn.execute(
+                    "SELECT poster_path FROM requests WHERE media_type = 'tv' AND tmdb_id = ? "
+                    "AND poster_path IS NOT NULL ORDER BY id LIMIT 1", (media.tmdb_id,)
+                ).fetchone()
+                if previous:
+                    poster_filename = previous["poster_path"]
 
             cursor = conn.execute(
                 """

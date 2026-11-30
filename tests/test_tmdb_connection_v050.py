@@ -196,7 +196,8 @@ async def test_control_save_is_encrypted_and_immediately_visible_to_control_and_
 async def test_poster_failure_still_adds_request_with_safe_warning(monkeypatch, language, warning):
     from request_app import main
 
-    media = object()
+    from types import SimpleNamespace
+    media = SimpleNamespace(media_type="movie", tmdb_id=1, original_language="ja", poster_remote_path=None)
     monkeypatch.setattr(main.tmdb, "media_for_request", AsyncMock(return_value=media))
     monkeypatch.setattr(main.tmdb, "cache_poster", AsyncMock(side_effect=TMDBError("internal detail")))
     create_request = Mock(return_value=(42, False, "active"))

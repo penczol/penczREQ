@@ -7,6 +7,12 @@ from .i18n import normalize_language, translate
 
 CHANGELOG: tuple[dict[str, Any], ...] = (
     {
+        "version": "0.6.2",
+        "date": "29.11.2026",
+        "public": ("Plakaty TMDB uwzględniają oryginalny język produkcji. Wszystkie sezony serialu korzystają z plakatu serialu.",),
+        "admin": ("Administrator może odświeżyć plakat z karty zgłoszenia.",),
+    },
+    {
         "version": "0.6.1",
         "date": "29.11.2026",
         "public": (

@@ -170,6 +170,7 @@
       external += serviceLink("imdb", `https://www.imdb.com/title/${encodeURIComponent(item.imdb_id)}/`, tr("Otwórz pozycję w IMDb"));
     }
     if (isAdmin) {
+      external += `<button class="mini-button" type="button" data-action="refresh-poster" data-id="${item.id}">${tr("Odśwież plakat")}</button>`;
       external += `<button class="mini-button id-copy-button" type="button" data-action="copy" data-copy-value="${escapeHtml(String(item.tmdb_id))}"><span class="copy-label"><span class="copy-prefix">${tr("Kopiuj")}</span> TMDB ID</span></button>`;
       external += item.imdb_id
         ? `<button class="mini-button id-copy-button" type="button" data-action="copy" data-copy-value="${escapeHtml(item.imdb_id)}"><span class="copy-label"><span class="copy-prefix">${tr("Kopiuj")}</span> IMDb ID</span></button>`
@@ -455,6 +456,10 @@
         const item = Object.values(states).flat().find((entry) => entry.id === Number(button.dataset.id));
         if (item) { item.liked_by_me = result.liked; item.like_count = result.count; item.can_unlike = result.can_unlike; item.like_removal_deadline = result.like_removal_deadline; item.author_like = false; }
         await loadAll(); return;
+      }
+      if (action === "refresh-poster") {
+        const result = await api(`/api/requests/${button.dataset.id}/poster`, { method: "POST" });
+        toast(result.ok ? tr("Plakat został odświeżony.") : result.message);
       }
       if (action === "confirm-status") {
         const select = button.closest(".status-admin-wrap").querySelector("[data-status-select]");

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import os
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+from weakref import WeakValueDictionary
 
 import httpx
 
@@ -53,7 +57,7 @@ class MediaDetails:
     release_year: int | None
     release_date: str | None
     original_language: str | None
-    poster_remote_path: str | None
+    poster_remote_path: str | None  # Canonical default used when the image list has no poster.
     world_theatrical_date: str | None = None
     world_digital_date: str | None = None
     world_physical_date: str | None = None
@@ -78,6 +82,7 @@ class TMDBClient:
         self.posters_dir = posters_dir
         self.poster_max_bytes = poster_max_bytes
         self._transport = transport
+        self._poster_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     @property
     def token(self) -> str:
@@ -234,6 +239,7 @@ class TMDBClient:
         tmdb_language = self._tmdb_language(language)
         media_type = item["media_type"]
         append = "credits" if media_type == "movie" else "aggregate_credits"
+        missing_title = False
         try:
             async with semaphore:
                 details = await self._get_json(
@@ -242,8 +248,24 @@ class TMDBClient:
                     language=tmdb_language,
                     append_to_response=append,
                 )
+        except TMDBNotFoundError:
+            details = {}
+            missing_title = True
         except TMDBError:
             details = {}
+
+        poster_details = {"original_language": details.get("original_language") or item.get("original_language")}
+        # TMDB localizes poster_path too. Use its English default consistently
+        # when no ranked candidate exists, regardless of the search language.
+        if language == "en":
+            poster_details["poster_path"] = details.get("poster_path") or item.get("poster_path")
+        poster_path = None
+        if not missing_title:
+            try:
+                async with semaphore:
+                    poster_path = await self._poster_path(client, f"/{media_type}/{item['id']}", poster_details)
+            except TMDBError:
+                poster_path = None
 
         date_value = item.get("release_date") if media_type == "movie" else item.get("first_air_date")
         year = self._year(date_value)
@@ -273,7 +295,7 @@ class TMDBClient:
             "title_en": (title_localized or title_original or NEUTRAL_TITLE_FALLBACK) if language == "en" else None,
             "title_original": title_original or "",
             "year": year,
-            "poster_url": f"{TMDB_IMAGE}{item['poster_path']}" if item.get("poster_path") else None,
+            "poster_url": f"{TMDB_IMAGE}{poster_path}" if poster_path else None,
             "popularity": item.get("popularity", 0),
             "countries": list(dict.fromkeys(countries))[:4],
             "directors": list(dict.fromkeys(directors))[:3],
@@ -308,12 +330,11 @@ class TMDBClient:
     async def title_details(self, media_type: str, tmdb_id: int, language: str = "pl") -> dict[str, Any]:
         if media_type not in {"movie", "tv"}:
             raise TMDBError("Nieobsługiwany typ pozycji.")
-        append = "external_ids,images,release_dates" if media_type == "movie" else "external_ids,images"
+        append = "external_ids,release_dates" if media_type == "movie" else "external_ids"
         details = await self._get(
             f"/{media_type}/{tmdb_id}",
             language=self._tmdb_language(language),
             append_to_response=append,
-            include_image_language="pl,null,en",
         )
         if media_type == "tv":
             season_label = "Sezon" if self._tmdb_language(language) == "pl-PL" else "Season"
@@ -346,17 +367,26 @@ class TMDBClient:
         }
 
     @staticmethod
-    def _choose_poster(details: dict[str, Any]) -> str | None:
-        posters = details.get("images", {}).get("posters", [])
-        original_language = details.get("original_language")
-
-        def score(poster: dict[str, Any]) -> tuple[int, float, int]:
+    def _choose_poster(posters: list[dict[str, Any]], original_language: str | None) -> str | None:
+        def rank(poster: dict[str, Any]) -> tuple[int, float, int, str]:
             language = poster.get("iso_639_1")
-            language_score = 3 if language == original_language else 2 if language is None else 1
-            return language_score, float(poster.get("vote_average") or 0), int(poster.get("vote_count") or 0)
+            group = 0 if language == original_language else 1 if language is None else 2
+            average = float(poster.get("vote_average") or 0)
+            votes = int(poster.get("vote_count") or 0)
+            return group, -average, -votes, poster["file_path"]
 
-        if posters:
-            return max(posters, key=score).get("file_path")
+        candidates = (poster for poster in posters if poster.get("file_path"))
+        best = min(candidates, key=rank, default=None)
+        return best["file_path"] if best else None
+
+    async def _poster_path(self, client: httpx.AsyncClient, path: str, details: dict[str, Any]) -> str | None:
+        # Appending images to localized details silently filters the candidates.
+        images = await self._get_json(client, f"{path}/images")
+        selected = self._choose_poster(images.get("posters", []), details.get("original_language"))
+        if selected:
+            return selected
+        if "poster_path" not in details:
+            details = await self._get_json(client, path, language="en-US")
         return details.get("poster_path")
 
     async def release_metadata(self, media_type: str, tmdb_id: int, season_number: int | None = None) -> ReleaseMetadata:
@@ -403,7 +433,7 @@ class TMDBClient:
                 release_year=metadata.release_year,
                 release_date=metadata.release_date,
                 original_language=details.get("original_language"),
-                poster_remote_path=self._choose_poster(details),
+                poster_remote_path=english.get("poster_path"),
                 world_theatrical_date=metadata.world_theatrical_date,
                 world_digital_date=metadata.world_digital_date,
                 world_physical_date=metadata.world_physical_date,
@@ -413,10 +443,13 @@ class TMDBClient:
             )
         if season_number is None or season_number < 1:
             raise TMDBError("Wybierz sezon serialu.")
-        season = await self._get(f"/tv/{tmdb_id}/season/{season_number}", language="pl-PL")
-        release_date = self._date(season.get("air_date"))
-        if not release_date and season.get("episodes"):
-            release_date = self._date(season["episodes"][0].get("air_date"))
+        summary = next((s for s in details["seasons"] if s["season_number"] == season_number), {})
+        release_date = self._date(summary.get("air_date"))
+        if not release_date:
+            season = await self._get(f"/tv/{tmdb_id}/season/{season_number}", language="pl-PL")
+            release_date = self._date(season.get("air_date"))
+            if not release_date and season.get("episodes"):
+                release_date = self._date(season["episodes"][0].get("air_date"))
         series_start_year, series_end_year, series_status = self._series_lifecycle(details)
         return MediaDetails(
             tmdb_id=tmdb_id,
@@ -429,47 +462,62 @@ class TMDBClient:
             release_year=int(release_date[:4]) if release_date else None,
             release_date=release_date,
             original_language=details.get("original_language"),
-            poster_remote_path=self._choose_poster(details),
+            poster_remote_path=english.get("poster_path"),
             series_start_year=series_start_year,
             series_end_year=series_end_year,
             series_status=series_status,
         )
 
-    async def cache_poster(self, media: MediaDetails) -> str | None:
-        if not media.poster_remote_path:
-            return None
-        remote_path = media.poster_remote_path.strip()
-        if not remote_path.startswith("/") or ".." in remote_path or "\\" in remote_path:
-            raise TMDBError("TMDB zwróciło nieprawidłową ścieżkę okładki.")
-        suffix = Path(remote_path).suffix.lower() or ".jpg"
-        if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
-            raise TMDBError("TMDB zwróciło nieobsługiwany format okładki.")
-        season = f"-s{media.season_number}" if media.season_number is not None else ""
-        filename = f"{media.media_type}-{media.tmdb_id}{season}{suffix}"
-        target = self.posters_dir / filename
-        if target.exists() and target.stat().st_size > 0:
+    async def cache_poster(self, media_type: str, tmdb_id: int, details: dict[str, Any]) -> str | None:
+        path = f"/{media_type}/{tmdb_id}"
+        async with httpx.AsyncClient(timeout=30, transport=self._transport) as client:
+            if "original_language" not in details:
+                details = await self._get_json(client, path, language="en-US")
+            remote_path = await self._poster_path(client, path, details)
+            if not remote_path:
+                return None
+            if not re.fullmatch(r"/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", remote_path):
+                raise TMDBError("TMDB zwróciło nieprawidłową ścieżkę okładki.")
+            suffix = Path(remote_path).suffix.lower() or ".jpg"
+            if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
+                raise TMDBError("TMDB zwróciło nieobsługiwany format okładki.")
+            digest = hashlib.sha256(remote_path.encode()).hexdigest()
+            filename = f"{media_type}-{tmdb_id}-{digest}{suffix}"
+            target = self.posters_dir / filename
+            async with self._poster_locks.setdefault(filename, asyncio.Lock()):
+                try:
+                    if not target.is_file() or target.stat().st_size == 0:
+                        await self._download_poster(client, remote_path, target)
+                except OSError as exc:
+                    raise TMDBError("Nie udało się zapisać okładki z TMDB.") from exc
             return filename
+
+    async def _download_poster(self, client: httpx.AsyncClient, remote_path: str, target: Path) -> None:
         endpoint = f"{TMDB_IMAGE_LARGE}{remote_path}"
         response: httpx.Response | None = None
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                async with client.stream("GET", endpoint) as response:
-                    response.raise_for_status()
-                    content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-                    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
-                        raise TMDBError("TMDB zwróciło nieprawidłowy typ pliku okładki.")
-                    declared = response.headers.get("content-length", "")
-                    if declared.isdigit() and int(declared) > self.poster_max_bytes:
+            async with client.stream("GET", endpoint) as response:
+                response.raise_for_status()
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+                    raise TMDBError("TMDB zwróciło nieprawidłowy typ pliku okładki.")
+                declared = response.headers.get("content-length", "")
+                if declared.isdigit() and int(declared) > self.poster_max_bytes:
+                    raise TMDBError("Okładka z TMDB przekracza dozwolony rozmiar.")
+                payload = bytearray()
+                async for chunk in response.aiter_bytes():
+                    payload.extend(chunk)
+                    if len(payload) > self.poster_max_bytes:
                         raise TMDBError("Okładka z TMDB przekracza dozwolony rozmiar.")
-                    payload = bytearray()
-                    async for chunk in response.aiter_bytes():
-                        payload.extend(chunk)
-                        if len(payload) > self.poster_max_bytes:
-                            raise TMDBError("Okładka z TMDB przekracza dozwolony rozmiar.")
-                    if not payload:
-                        raise TMDBError("TMDB zwróciło pusty plik okładki.")
-                    target.write_bytes(payload)
-            return filename
+                if not payload:
+                    raise TMDBError("TMDB zwróciło pusty plik okładki.")
+                temp = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".poster-", delete=False)
+                try:
+                    with temp:
+                        temp.write(payload)
+                    os.replace(temp.name, target)
+                finally:
+                    Path(temp.name).unlink(missing_ok=True)
         except httpx.HTTPError as exc:
             self._log_failure(endpoint, exc, response=response)
             raise TMDBError("Nie udało się zapisać okładki z TMDB.") from exc

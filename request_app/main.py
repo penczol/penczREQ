@@ -734,7 +734,9 @@ async def api_add_request(body: AddRequestBody, request: Request, user=Depends(r
     media = await tmdb.media_for_request(body.media_type, body.tmdb_id, body.season_number)
     warning = None
     try:
-        poster = await tmdb.cache_poster(media)
+        poster = await tmdb.cache_poster(media.media_type, media.tmdb_id, {
+            "original_language": media.original_language, "poster_path": media.poster_remote_path,
+        })
     except TMDBError:
         poster = None
         warning = localize_message("Nie udało się zapisać okładki z TMDB.", request.state.language)
@@ -761,6 +763,24 @@ async def api_add_request(body: AddRequestBody, request: Request, user=Depends(r
         "warning": warning,
         "message": localize_message(message, request.state.language),
     }
+
+
+@app.post("/api/requests/{request_id}/poster")
+async def api_refresh_poster(request_id: int, request: Request, admin=Depends(require_admin)):
+    verify_csrf(request, admin)
+    enforce_rate_limit("poster-refresh", str(admin["id"]), limit=30, window_seconds=300)
+    target = repo.poster_target(request_id)
+    details = {"original_language": target["original_language"]} if target["original_language"] else {}
+    try:
+        filename = await tmdb.cache_poster(target["media_type"], target["tmdb_id"], details)
+    except TMDBError as exc:
+        raise TMDBError("Nie udało się zapisać okładki z TMDB.") from exc
+    if filename is None:
+        return {"ok": False, "message": localize_message(
+            "Brak plakatu w TMDB. Zachowano dotychczasowy stan.", request.state.language
+        )}
+    repo.update_title_poster(target["media_type"], target["tmdb_id"], filename)
+    return {"ok": True}
 
 
 @app.post("/api/requests/{request_id}/like")
