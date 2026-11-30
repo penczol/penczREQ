@@ -458,8 +458,8 @@
         await loadAll(); return;
       }
       if (action === "refresh-poster") {
-        await api(`/api/requests/${button.dataset.id}/poster`, { method: "POST" });
-        toast(tr("Plakat został odświeżony."));
+        const result = await api(`/api/requests/${button.dataset.id}/poster`, { method: "POST" });
+        toast(result.ok ? tr("Plakat został odświeżony.") : result.message);
       }
       if (action === "confirm-status") {
         const select = button.closest(".status-admin-wrap").querySelector("[data-status-select]");

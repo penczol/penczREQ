@@ -36,7 +36,8 @@ def test_fallback_groups(rows, expected):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("language", ["en", "pl"])
 @pytest.mark.parametrize("with_candidates", [True, False])
-async def test_search_localizes_metadata_and_uses_canonical_poster(tmp_path, language, with_candidates):
+@pytest.mark.parametrize("polish_default", ["/pl-PL.jpg", None])
+async def test_search_localizes_metadata_and_uses_canonical_poster(tmp_path, language, with_candidates, polish_default):
     calls = []
 
     def respond(request):
@@ -48,7 +49,7 @@ async def test_search_localizes_metadata_and_uses_canonical_poster(tmp_path, lan
             return httpx.Response(200, json={"posters": [poster("ja", "/jp.jpg")] if with_candidates else []})
         locale = params["language"]
         item = {"title": locale, "id": 1, "media_type": "movie", "original_language": "ja",
-                "poster_path": f"/{locale}.jpg"}
+                "poster_path": polish_default if locale == "pl-PL" else "/en-US.jpg"}
         if path.endswith("/search/multi"):
             return httpx.Response(200, json={"results": [item], "total_pages": 1})
         item["credits"] = {"cast": [{"name": locale}]}
@@ -158,3 +159,20 @@ async def test_refresh_keeps_previous_reference_on_tmdb_error(monkeypatch):
     request = Request({"type": "http", "headers": [(b"x-csrf-token", b"fixture")]})
     with pytest.raises(TMDBError, match="^Nie udało się zapisać okładki z TMDB[.]$"):
         await main.api_refresh_poster(3, request, admin={"id": 3, "csrf_token": "fixture"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language,message", [
+    ("pl", "Brak plakatu w TMDB. Zachowano dotychczasowy stan."),
+    ("en", "No poster is available on TMDB. The request artwork is unchanged."),
+])
+async def test_empty_refresh_preserves_all_seasons(monkeypatch, language, message):
+    from request_app import main
+
+    monkeypatch.setattr(main.repo, "poster_target", lambda _: {"media_type": "tv", "tmdb_id": 42, "original_language": "ja"})
+    monkeypatch.setattr(main.tmdb, "cache_poster", AsyncMock(return_value=None))
+    monkeypatch.setattr(main.repo, "update_title_poster", lambda *_: pytest.fail("overwrote season posters"))
+    request = Request({"type": "http", "headers": [(b"x-csrf-token", b"fixture")]})
+    request.state.language = language
+    result = await main.api_refresh_poster(3, request, admin={"id": 3, "csrf_token": "fixture"})
+    assert result == {"ok": False, "message": message}

@@ -135,6 +135,7 @@ EN_BY_PL: dict[str, str] = {
     "Nie znaleziono requestu.": "Request not found.",
     "Odśwież plakat": "Refresh poster",
     "Plakat został odświeżony.": "The poster has been refreshed.",
+    "Brak plakatu w TMDB. Zachowano dotychczasowy stan.": "No poster is available on TMDB. The request artwork is unchanged.",
     "Przywróć do requestów": "Restore to requests",
     "Wycofaj mój request": "Withdraw my request",
     "Rok nieznany": "Year unknown",

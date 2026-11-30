@@ -257,9 +257,8 @@ class TMDBClient:
         poster_details = {"original_language": details.get("original_language") or item.get("original_language")}
         # TMDB localizes poster_path too. Use its English default consistently
         # when no ranked candidate exists, regardless of the search language.
-        default = details.get("poster_path") or item.get("poster_path")
-        if language == "en" or not default:
-            poster_details["poster_path"] = default
+        if language == "en":
+            poster_details["poster_path"] = details.get("poster_path") or item.get("poster_path")
         poster_path = None
         if not missing_title:
             try:

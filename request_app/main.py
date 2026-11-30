@@ -775,6 +775,10 @@ async def api_refresh_poster(request_id: int, request: Request, admin=Depends(re
         filename = await tmdb.cache_poster(target["media_type"], target["tmdb_id"], details)
     except TMDBError as exc:
         raise TMDBError("Nie udało się zapisać okładki z TMDB.") from exc
+    if filename is None:
+        return {"ok": False, "message": localize_message(
+            "Brak plakatu w TMDB. Zachowano dotychczasowy stan.", request.state.language
+        )}
     repo.update_title_poster(target["media_type"], target["tmdb_id"], filename)
     return {"ok": True}
 

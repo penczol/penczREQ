@@ -178,7 +178,7 @@ async def test_tmdb_search_uses_active_ui_language(
         ("/3/search/multi", expected_language),
         ("/3/movie/4935", expected_language),
         ("/3/movie/4935/images", None),
-    ]
+    ] + ([("/3/movie/4935", "en-US")] if language == "pl" else [])
     assert item[localized_field] == localized
     assert item[missing_field] is None
     assert item["title_original"] == "ハウルの動く城"
