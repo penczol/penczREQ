@@ -8,7 +8,7 @@ argon2-cffi==25.1.0
 argon2-cffi-bindings==25.1.0
 attrs==26.1.0
 certifi==2026.11.20
-cffi==2.0.0
+cffi==2.1.1
 charset-normalizer==3.4.9
 click==8.4.2
 cryptography==50.0.0
